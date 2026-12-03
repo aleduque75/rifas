@@ -12,20 +12,28 @@ export function RaffleCard({ raffle }: { raffle: Raffle }) {
       href={`/rifas/${raffle.slug}`}
       className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
     >
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+      <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-slate-950">
         {raffle.imageUrl ? (
-          <img
-            src={raffle.imageUrl}
-            alt={raffle.title}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-          />
+          <>
+            <img
+              src={raffle.imageUrl}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl"
+            />
+            <img
+              src={raffle.imageUrl}
+              alt={raffle.title}
+              className="relative z-10 h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
+            />
+          </>
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-600 to-teal-800 text-white">
             <Trophy className="h-14 w-14 opacity-80" />
           </div>
         )}
 
-        <div className="absolute left-3 top-3 flex items-center gap-2">
+        <div className="absolute left-3 top-3 z-20 flex items-center gap-2">
           <span
             className={`rounded-full border px-2.5 py-1 text-xs font-semibold backdrop-blur ${statusMeta.badgeClass}`}
           >
@@ -39,7 +47,7 @@ export function RaffleCard({ raffle }: { raffle: Raffle }) {
           )}
         </div>
 
-        <div className="absolute bottom-3 right-3 rounded-xl bg-slate-900/85 px-3 py-1.5 text-sm font-extrabold text-white backdrop-blur">
+        <div className="absolute bottom-3 right-3 z-20 rounded-xl bg-slate-900/85 px-3 py-1.5 text-sm font-extrabold text-white backdrop-blur">
           {formatBRL(raffle.ticketPriceReais)}
           <span className="ml-1 text-xs font-normal text-slate-300">/cota</span>
         </div>

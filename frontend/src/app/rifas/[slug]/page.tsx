@@ -173,21 +173,29 @@ export default function RaffleDetailPage({
       {/* Raffle Header Card */}
       <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="grid grid-cols-1 md:grid-cols-12">
-          <div className="relative aspect-[16/10] bg-slate-100 md:col-span-5 md:aspect-auto">
+          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-slate-950 md:col-span-6">
             {raffle.imageUrl ? (
-              <img
-                src={raffle.imageUrl}
-                alt={raffle.title}
-                className="h-full w-full object-cover"
-              />
+              <>
+                <img
+                  src={raffle.imageUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
+                />
+                <img
+                  src={raffle.imageUrl}
+                  alt={raffle.title}
+                  className="relative z-10 max-h-[540px] w-full object-contain"
+                />
+              </>
             ) : (
-              <div className="flex h-full min-h-[240px] w-full items-center justify-center bg-gradient-to-br from-emerald-600 to-teal-800 text-white">
+              <div className="flex h-full min-h-[260px] w-full items-center justify-center bg-gradient-to-br from-emerald-600 to-teal-800 text-white">
                 <Trophy className="h-16 w-16 opacity-80" />
               </div>
             )}
           </div>
 
-          <div className="flex flex-col justify-between p-6 md:col-span-7">
+          <div className="flex flex-col justify-between p-6 md:col-span-6">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span
