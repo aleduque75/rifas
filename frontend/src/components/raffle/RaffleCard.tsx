@@ -12,21 +12,13 @@ export function RaffleCard({ raffle }: { raffle: Raffle }) {
       href={`/rifas/${raffle.slug}`}
       className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
     >
-      <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-slate-950">
+      <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden bg-slate-950">
         {raffle.imageUrl ? (
-          <>
-            <img
-              src={raffle.imageUrl}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl"
-            />
-            <img
-              src={raffle.imageUrl}
-              alt={raffle.title}
-              className="relative z-10 h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
-            />
-          </>
+          <img
+            src={raffle.imageUrl}
+            alt={raffle.title}
+            className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.02]"
+          />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-600 to-teal-800 text-white">
             <Trophy className="h-14 w-14 opacity-80" />

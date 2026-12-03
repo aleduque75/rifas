@@ -170,58 +170,50 @@ export default function RaffleDetailPage({
         Voltar às campanhas
       </Link>
 
-      {/* Raffle Header Card */}
+      {/* Raffle Header Card — Banner completo no topo, sem faixas e sem cortes */}
       <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div className="grid grid-cols-1 md:grid-cols-12">
-          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-slate-950 md:col-span-6">
-            {raffle.imageUrl ? (
-              <>
-                <img
-                  src={raffle.imageUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
-                />
-                <img
-                  src={raffle.imageUrl}
-                  alt={raffle.title}
-                  className="relative z-10 max-h-[540px] w-full object-contain"
-                />
-              </>
-            ) : (
-              <div className="flex h-full min-h-[260px] w-full items-center justify-center bg-gradient-to-br from-emerald-600 to-teal-800 text-white">
-                <Trophy className="h-16 w-16 opacity-80" />
-              </div>
-            )}
+        <div className="relative flex w-full items-center justify-center overflow-hidden bg-slate-950">
+          {raffle.imageUrl ? (
+            <img
+              src={raffle.imageUrl}
+              alt={raffle.title}
+              className="block max-h-[560px] w-full object-contain"
+            />
+          ) : (
+            <div className="flex h-64 w-full items-center justify-center bg-gradient-to-br from-emerald-600 to-teal-800 text-white">
+              <Trophy className="h-16 w-16 opacity-80" />
+            </div>
+          )}
+        </div>
+
+        <div className="p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className={`rounded-full border px-3 py-1 text-xs font-bold ${statusMeta.badgeClass}`}
+            >
+              {statusMeta.label}
+            </span>
+            <button
+              type="button"
+              onClick={loadData}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Atualizar grade
+            </button>
           </div>
 
-          <div className="flex flex-col justify-between p-6 md:col-span-6">
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className={`rounded-full border px-3 py-1 text-xs font-bold ${statusMeta.badgeClass}`}
-                >
-                  {statusMeta.label}
-                </span>
-                <button
-                  type="button"
-                  onClick={loadData}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Atualizar grade
-                </button>
-              </div>
+          <h1 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">
+            {raffle.title}
+          </h1>
 
-              <h1 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">
-                {raffle.title}
-              </h1>
-
-              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+          <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-7">
+              <p className="text-sm leading-relaxed text-slate-600">
                 {raffle.description}
               </p>
 
-              <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3.5 text-sm text-emerald-950">
+              <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 text-sm text-emerald-950">
                 <Gift className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 <div>
                   <span className="font-bold">Prêmio: </span>
@@ -230,13 +222,13 @@ export default function RaffleDetailPage({
               </div>
             </div>
 
-            <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-5 lg:col-span-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <span className="text-xs font-medium text-slate-500">
                     Valor unitário da cota
                   </span>
-                  <p className="text-2xl font-black text-emerald-700">
+                  <p className="text-3xl font-black text-emerald-700">
                     {formatBRL(raffle.ticketPriceReais)}
                   </p>
                 </div>
@@ -261,7 +253,7 @@ export default function RaffleDetailPage({
                     {raffle.stats.progressPercent}%
                   </span>
                 </div>
-                <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
                     style={{
