@@ -202,6 +202,7 @@ export class PrismaRaffleRepository implements IRaffleRepository {
           where: { id: data.id },
           data: {
             title: data.title,
+            slug: data.slug,
             description: data.description,
             prizeDescription: data.prizeDescription,
             imageUrl: data.imageUrl,

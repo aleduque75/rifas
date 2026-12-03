@@ -11,8 +11,12 @@ import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../../../auth/presentation/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../auth/presentation/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../../auth/infrastructure/strategies/jwt.strategy';
-import { CreateOrderDto } from '../../application/dtos/create-order.dto';
+import {
+  CreateOrderDto,
+  QuickCreateOrderDto,
+} from '../../application/dtos/create-order.dto';
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
+import { QuickCreateOrderUseCase } from '../../application/use-cases/quick-create-order.use-case';
 import { GetOrderByIdUseCase } from '../../application/use-cases/get-order-by-id.use-case';
 import { ListUserOrdersUseCase } from '../../application/use-cases/list-user-orders.use-case';
 import { LookupTicketsUseCase } from '../../application/use-cases/lookup-tickets.use-case';
@@ -22,10 +26,20 @@ import { LookupTicketsUseCase } from '../../application/use-cases/lookup-tickets
 export class OrdersController {
   constructor(
     private readonly createOrderUseCase: CreateOrderUseCase,
+    private readonly quickCreateOrderUseCase: QuickCreateOrderUseCase,
     private readonly getOrderByIdUseCase: GetOrderByIdUseCase,
     private readonly listUserOrdersUseCase: ListUserOrdersUseCase,
     private readonly lookupTicketsUseCase: LookupTicketsUseCase,
   ) {}
+
+  @Post('quick')
+  @ApiOperation({
+    summary:
+      'Checkout rápido sem senha: cria/identifica comprador por WhatsApp e gera o PIX na hora',
+  })
+  quickCreate(@Body() dto: QuickCreateOrderDto) {
+    return this.quickCreateOrderUseCase.execute(dto);
+  }
 
   @Get('lookup')
   @ApiOperation({

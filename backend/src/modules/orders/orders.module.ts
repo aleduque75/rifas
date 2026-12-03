@@ -8,6 +8,7 @@ import { PrismaOrderRepository } from './infrastructure/repositories/prisma-orde
 import { StaticPixBrCodeAdapter } from './infrastructure/adapters/static-pix-brcode.adapter';
 import { OrderExpirationScheduler } from './infrastructure/schedulers/order-expiration.scheduler';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
+import { QuickCreateOrderUseCase } from './application/use-cases/quick-create-order.use-case';
 import { GetOrderByIdUseCase } from './application/use-cases/get-order-by-id.use-case';
 import { ListUserOrdersUseCase } from './application/use-cases/list-user-orders.use-case';
 import { LookupTicketsUseCase } from './application/use-cases/lookup-tickets.use-case';
@@ -26,6 +27,7 @@ import { AdminOrdersController } from './presentation/controllers/admin-orders.c
     { provide: ORDER_REPOSITORY, useClass: PrismaOrderRepository },
     { provide: PIX_GENERATOR, useClass: StaticPixBrCodeAdapter },
     CreateOrderUseCase,
+    QuickCreateOrderUseCase,
     GetOrderByIdUseCase,
     ListUserOrdersUseCase,
     LookupTicketsUseCase,

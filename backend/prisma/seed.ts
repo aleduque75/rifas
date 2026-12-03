@@ -90,9 +90,9 @@ async function main() {
     },
   ];
 
-  for (const r of sampleRaffles) {
-    const existing = await prisma.raffle.findUnique({ where: { slug: r.slug } });
-    if (!existing) {
+  const existingRafflesCount = await prisma.raffle.count();
+  if (existingRafflesCount === 0) {
+    for (const r of sampleRaffles) {
       await prisma.raffle.create({
         data: {
           title: r.title,

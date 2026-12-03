@@ -25,6 +25,13 @@ export class UpdateRaffleDto {
   @MaxLength(150)
   title?: string;
 
+  @ApiPropertyOptional({ example: 'minha-nova-rifa' })
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(80)
+  slug?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

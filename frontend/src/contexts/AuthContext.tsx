@@ -21,6 +21,7 @@ interface AuthContextValue {
     phone: string;
     password: string;
   }) => Promise<User>;
+  setSession: (accessToken: string, user: User) => void;
   logout: () => void;
 }
 
@@ -81,6 +82,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const setSession = useCallback((accessToken: string, nextUser: User) => {
+    setStoredToken(accessToken);
+    setUser(nextUser);
+  }, []);
+
   const logout = useCallback(() => {
     setStoredToken(null);
     setUser(null);
@@ -94,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAdmin: user?.role === 'ADMIN',
         login,
         register,
+        setSession,
         logout,
       }}
     >

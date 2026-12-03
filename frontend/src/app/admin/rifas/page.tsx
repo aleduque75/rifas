@@ -34,6 +34,16 @@ function toDatetimeLocal(iso: string | null): string {
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function slugifyText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
 export default function AdminRafflesPage() {
   const [raffles, setRaffles] = useState<Raffle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,6 +53,8 @@ export default function AdminRafflesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingRaffle, setEditingRaffle] = useState<Raffle | null>(null);
   const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState('');
   const [prizeDescription, setPrizeDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
@@ -80,6 +92,9 @@ export default function AdminRafflesPage() {
   const openCreateModal = () => {
     setEditingRaffle(null);
     setTitle('');
+    setSlug('');
+    setSlugTouched(false);
+    setUploadInfo(null);
     setDescription('');
     setPrizeDescription('');
     setImageUrl('');
@@ -97,6 +112,9 @@ export default function AdminRafflesPage() {
   const openEditModal = (raffle: Raffle) => {
     setEditingRaffle(raffle);
     setTitle(raffle.title);
+    setSlug(raffle.slug);
+    setSlugTouched(false);
+    setUploadInfo(null);
     setDescription(raffle.description);
     setPrizeDescription(raffle.prizeDescription);
     setImageUrl(raffle.imageUrl || '');
@@ -157,6 +175,7 @@ export default function AdminRafflesPage() {
           auth: true,
           body: {
             title,
+            slug: slug.trim() || undefined,
             description,
             prizeDescription,
             imageUrl: imageUrl.trim() || null,
@@ -175,6 +194,7 @@ export default function AdminRafflesPage() {
           auth: true,
           body: {
             title,
+            slug: slug.trim() || undefined,
             description,
             prizeDescription,
             imageUrl: imageUrl.trim() || undefined,
@@ -429,10 +449,45 @@ export default function AdminRafflesPage() {
               required
               minLength={3}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                const nextTitle = e.target.value;
+                setTitle(nextTitle);
+                if (!slugTouched) {
+                  setSlug(slugifyText(nextTitle));
+                }
+              }}
               placeholder="Ex: Honda CG 160 Fan 0km ou R$ 18.000 no PIX"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="raffle-slug"
+              className="block text-xs font-bold text-slate-700"
+            >
+              Link da Rifa (URL)
+            </label>
+            <div className="mt-1 flex items-center overflow-hidden rounded-xl border border-slate-300 bg-slate-50">
+              <span className="px-3 text-xs font-medium text-slate-500">
+                /rifas/
+              </span>
+              <input
+                id="raffle-slug"
+                type="text"
+                value={slug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setSlug(e.target.value);
+                }}
+                placeholder="ex: rifa-pix-1000"
+                className="w-full border-l border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-800"
+              />
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Atualiza automaticamente ao mudar o título, ou digite o link que
+              preferir.
+            </p>
           </div>
 
           <div>

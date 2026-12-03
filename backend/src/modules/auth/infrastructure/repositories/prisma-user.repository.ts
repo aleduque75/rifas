@@ -20,6 +20,16 @@ export class PrismaUserRepository implements IUserRepository {
     return raw ? UserMapper.toDomain(raw) : null;
   }
 
+  async findByPhone(phoneDigits: string): Promise<User | null> {
+    const clean = phoneDigits.replace(/\D/g, '');
+    if (!clean) return null;
+    const raw = await this.prisma.user.findFirst({
+      where: { phone: clean },
+      orderBy: { createdAt: 'asc' },
+    });
+    return raw ? UserMapper.toDomain(raw) : null;
+  }
+
   async findByEmailOrPhone(query: string): Promise<User[]> {
     const trimmed = query.trim().toLowerCase();
     const digits = trimmed.replace(/\D/g, '');

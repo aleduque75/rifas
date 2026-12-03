@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { FormEvent, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,11 +11,18 @@ import {
   RefreshCw,
   Trophy,
 } from 'lucide-react';
-import { Order, Raffle, RaffleTicketsBoard } from '@/types';
+import { Order, Raffle, RaffleTicketsBoard, User } from '@/types';
 import { apiRequest } from '@/lib/api';
 import { formatBRL, formatDateBR, RAFFLE_STATUS_META } from '@/lib/format';
 import { useAuth } from '@/contexts/AuthContext';
 import { HybridTicketSelector } from '@/components/raffle/HybridTicketSelector';
+import { ModalDialog } from '@/components/ui/ModalDialog';
+
+interface PendingSelection {
+  selectionMode: 'MANUAL' | 'RANDOM';
+  selectedNumbers?: number[];
+  quantity?: number;
+}
 
 export default function RaffleDetailPage({
   params,
@@ -24,13 +31,21 @@ export default function RaffleDetailPage({
 }) {
   const { slug } = use(params);
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, setSession } = useAuth();
 
   const [raffle, setRaffle] = useState<Raffle | null>(null);
   const [board, setBoard] = useState<RaffleTicketsBoard | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Quick Checkout Modal (sem senha)
+  const [pendingSelection, setPendingSelection] =
+    useState<PendingSelection | null>(null);
+  const [buyerName, setBuyerName] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [buyerEmail, setBuyerEmail] = useState('');
+  const [quickError, setQuickError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -52,14 +67,11 @@ export default function RaffleDetailPage({
     loadData();
   }, [loadData]);
 
-  const handleCreateOrder = async (payload: {
-    selectionMode: 'MANUAL' | 'RANDOM';
-    selectedNumbers?: number[];
-    quantity?: number;
-  }) => {
+  const handleCreateOrder = async (payload: PendingSelection) => {
     if (!raffle) return;
     if (!user) {
-      router.push(`/login?redirect=${encodeURIComponent(`/rifas/${slug}`)}`);
+      setQuickError(null);
+      setPendingSelection(payload);
       return;
     }
 
@@ -77,6 +89,41 @@ export default function RaffleDetailPage({
       router.push(`/pedido/${order.id}`);
     } catch (err) {
       setError(
+        err instanceof Error ? err.message : 'Erro ao reservar cotas.',
+      );
+      await loadData();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleQuickCheckoutSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!raffle || !pendingSelection) return;
+
+    setSubmitting(true);
+    setQuickError(null);
+    try {
+      const res = await apiRequest<{
+        accessToken: string;
+        user: User;
+        order: Order;
+      }>('/orders/quick', {
+        method: 'POST',
+        body: {
+          raffleId: raffle.id,
+          ...pendingSelection,
+          buyerName: buyerName.trim(),
+          buyerPhone: buyerPhone.trim(),
+          buyerEmail: buyerEmail.trim() || undefined,
+        },
+      });
+
+      setSession(res.accessToken, res.user);
+      setPendingSelection(null);
+      router.push(`/pedido/${res.order.id}`);
+    } catch (err) {
+      setQuickError(
         err instanceof Error ? err.message : 'Erro ao reservar cotas.',
       );
       await loadData();
@@ -249,22 +296,6 @@ export default function RaffleDetailPage({
         </div>
       )}
 
-      {/* Auth notice if logged out */}
-      {!user && raffle.status === 'ACTIVE' && (
-        <div className="mt-6 flex flex-col items-start justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900 sm:flex-row sm:items-center">
-          <span>
-            Faça login ou crie uma conta rápida para reservar suas cotas e gerar
-            seu PIX.
-          </span>
-          <Link
-            href={`/login?redirect=${encodeURIComponent(`/rifas/${slug}`)}`}
-            className="shrink-0 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700"
-          >
-            Entrar / Cadastrar
-          </Link>
-        </div>
-      )}
-
       {/* Hybrid Ticket Selector */}
       {raffle.status === 'ACTIVE' && (
         <div className="mt-8">
@@ -276,6 +307,112 @@ export default function RaffleDetailPage({
           />
         </div>
       )}
+
+      {/* Quick Checkout Modal (Nome + WhatsApp, sem senha) */}
+      <ModalDialog
+        open={Boolean(pendingSelection)}
+        onClose={() => {
+          if (!submitting) setPendingSelection(null);
+        }}
+        title="Seus dados para gerar o PIX"
+      >
+        <form onSubmit={handleQuickCheckoutSubmit} className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Não precisa criar senha! Informe seu nome e WhatsApp para garantir
+            suas cotas e consultar seus bilhetes depois.
+          </p>
+
+          {quickError && (
+            <div
+              role="alert"
+              aria-live="polite"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+            >
+              {quickError}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="quick-name"
+              className="block text-sm font-semibold text-slate-700"
+            >
+              Nome completo *
+            </label>
+            <input
+              id="quick-name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              required
+              minLength={2}
+              value={buyerName}
+              onChange={(e) => setBuyerName(e.target.value)}
+              placeholder="Ex: João Santos"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-phone"
+              className="block text-sm font-semibold text-slate-700"
+            >
+              WhatsApp (com DDD) *
+            </label>
+            <input
+              id="quick-phone"
+              name="tel"
+              type="tel"
+              autoComplete="tel"
+              inputMode="tel"
+              required
+              minLength={10}
+              value={buyerPhone}
+              onChange={(e) => setBuyerPhone(e.target.value)}
+              placeholder="(11) 99999-9999"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-email"
+              className="block text-sm font-semibold text-slate-700"
+            >
+              E-mail (opcional)
+            </label>
+            <input
+              id="quick-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={buyerEmail}
+              onChange={(e) => setBuyerEmail(e.target.value)}
+              placeholder="seu@email.com"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {submitting ? 'Gerando PIX...' : 'Reservar e Gerar QR Code PIX →'}
+          </button>
+
+          <p className="text-center text-xs text-slate-500">
+            É administrador ou já tem senha?{' '}
+            <Link
+              href={`/login?redirect=${encodeURIComponent(`/rifas/${slug}`)}`}
+              className="font-bold text-emerald-700 hover:underline"
+            >
+              Entrar com senha
+            </Link>
+          </p>
+        </form>
+      </ModalDialog>
     </div>
   );
 }

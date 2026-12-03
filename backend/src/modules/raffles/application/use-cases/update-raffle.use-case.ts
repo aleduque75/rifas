@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  ConflictError,
   NotFoundError,
   ValidationError,
 } from '../../../../shared/domain/domain-error';
 import { Raffle } from '../../domain/entities/raffle.entity';
 import { RafflePackage } from '../../domain/entities/raffle-package.entity';
 import { Money } from '../../domain/value-objects/money.vo';
+import { Slug } from '../../domain/value-objects/slug.vo';
 import {
   IRaffleRepository,
   RAFFLE_REPOSITORY,
@@ -28,6 +30,25 @@ export class UpdateRaffleUseCase {
     }
 
     const r = current.raffle;
+    const nextTitle = dto.title?.trim() ?? r.title;
+    let nextSlug = r.slug;
+
+    if (dto.slug?.trim()) {
+      nextSlug = Slug.fromText(dto.slug);
+    } else if (dto.title && nextTitle !== r.title) {
+      nextSlug = Slug.fromText(nextTitle);
+    }
+
+    if (nextSlug.value !== r.slug.value) {
+      const slugOwner = await this.raffleRepository.findBySlug(nextSlug.value);
+      if (slugOwner && slugOwner.raffle.id.toString() !== r.id.toString()) {
+        throw new ConflictError(
+          `Já existe outra rifa usando o link "${nextSlug.value}". Escolha outro slug.`,
+          'RAFFLE_SLUG_EXISTS',
+        );
+      }
+    }
+
     const nextTotalTickets = dto.totalTickets ?? r.totalTickets;
 
     if (nextTotalTickets < r.totalTickets) {
@@ -57,8 +78,8 @@ export class UpdateRaffleUseCase {
 
     const updated = Raffle.create(
       {
-        title: dto.title ?? r.title,
-        slug: r.slug,
+        title: nextTitle,
+        slug: nextSlug,
         description: dto.description ?? r.description,
         prizeDescription: dto.prizeDescription ?? r.prizeDescription,
         imageUrl: dto.imageUrl !== undefined ? dto.imageUrl : r.imageUrl,

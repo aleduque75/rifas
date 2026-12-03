@@ -44,6 +44,12 @@ import { AuthController } from './presentation/controllers/auth.controller';
     LoginUseCase,
     GetProfileUseCase,
   ],
-  exports: [USER_REPOSITORY, PASSWORD_HASHER, PassportModule, JwtModule],
+  exports: [
+    USER_REPOSITORY,
+    PASSWORD_HASHER,
+    TOKEN_PROVIDER,
+    PassportModule,
+    JwtModule,
+  ],
 })
 export class AuthModule {}

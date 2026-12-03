@@ -3,13 +3,16 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsEmail,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export enum TicketSelectionMode {
@@ -50,6 +53,25 @@ export class CreateOrderDto {
   @Min(1)
   @Max(500)
   quantity?: number;
+}
+
+export class QuickCreateOrderDto extends CreateOrderDto {
+  @ApiProperty({ example: 'João Santos' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  buyerName!: string;
+
+  @ApiProperty({ example: '11999998888' })
+  @IsString()
+  @MinLength(10)
+  @MaxLength(20)
+  buyerPhone!: string;
+
+  @ApiPropertyOptional({ example: 'joao@exemplo.com' })
+  @IsOptional()
+  @IsEmail({}, { message: 'Informe um e-mail válido.' })
+  buyerEmail?: string;
 }
 
 export class AdminOrderActionDto {
