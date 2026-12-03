@@ -161,6 +161,7 @@ export default function AdminRafflesPage() {
             prizeDescription,
             imageUrl: imageUrl.trim() || null,
             ticketPriceReais: Number(ticketPriceReais),
+            totalTickets: Number(totalTickets),
             maxTicketsPerOrder: Number(maxTicketsPerOrder),
             status,
             drawDate: drawDate ? new Date(drawDate).toISOString() : null,
@@ -505,16 +506,10 @@ export default function AdminRafflesPage() {
                 min="10"
                 max="100000"
                 required
-                disabled={Boolean(editingRaffle)}
                 value={totalTickets}
                 onChange={(e) => setTotalTickets(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
-              {editingRaffle && (
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  Fixo após criação
-                </p>
-              )}
             </div>
 
             <div>

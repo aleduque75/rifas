@@ -48,6 +48,13 @@ export class UpdateRaffleDto {
   @Min(0.01)
   ticketPriceReais?: number;
 
+  @ApiPropertyOptional({ example: 50 })
+  @IsOptional()
+  @IsInt()
+  @Min(10)
+  @Max(100000)
+  totalTickets?: number;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()

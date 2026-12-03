@@ -206,6 +206,7 @@ export class PrismaRaffleRepository implements IRaffleRepository {
             prizeDescription: data.prizeDescription,
             imageUrl: data.imageUrl,
             ticketPriceCents: data.ticketPriceCents,
+            totalTickets: data.totalTickets,
             minTicketsPerOrder: data.minTicketsPerOrder,
             maxTicketsPerOrder: data.maxTicketsPerOrder,
             status: data.status,

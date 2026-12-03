@@ -1,5 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { NotFoundError } from '../../../../shared/domain/domain-error';
+import {
+  NotFoundError,
+  ValidationError,
+} from '../../../../shared/domain/domain-error';
 import { Raffle } from '../../domain/entities/raffle.entity';
 import { RafflePackage } from '../../domain/entities/raffle-package.entity';
 import { Money } from '../../domain/value-objects/money.vo';
@@ -25,6 +28,22 @@ export class UpdateRaffleUseCase {
     }
 
     const r = current.raffle;
+    const nextTotalTickets = dto.totalTickets ?? r.totalTickets;
+
+    if (nextTotalTickets < r.totalTickets) {
+      const occupied = await this.raffleRepository.findOccupiedTickets(id);
+      const maxOccupied = occupied.reduce(
+        (max, item) => (item.number > max ? item.number : max),
+        0,
+      );
+      if (maxOccupied > nextTotalTickets) {
+        throw new ValidationError(
+          `Não é possível reduzir para ${nextTotalTickets} cotas porque a cota #${maxOccupied} já está reservada ou paga.`,
+          'CANNOT_REDUCE_BELOW_OCCUPIED_TICKET',
+        );
+      }
+    }
+
     const packages = dto.packages
       ? dto.packages.map((p) =>
           RafflePackage.create({
@@ -47,7 +66,7 @@ export class UpdateRaffleUseCase {
           dto.ticketPriceReais !== undefined
             ? Money.fromReais(dto.ticketPriceReais)
             : r.ticketPrice,
-        totalTickets: r.totalTickets,
+        totalTickets: nextTotalTickets,
         minTicketsPerOrder: dto.minTicketsPerOrder ?? r.minTicketsPerOrder,
         maxTicketsPerOrder: dto.maxTicketsPerOrder ?? r.maxTicketsPerOrder,
         status: dto.status ?? r.status,
