@@ -1,0 +1,150 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum RaffleStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  FINISHED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+enum TicketStatus {
+  RESERVED
+  PAID
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  phone        String
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  orders     Order[]
+  wonRaffles Raffle[] @relation("RaffleWinner")
+
+  @@index([phone])
+  @@map("users")
+}
+
+model Raffle {
+  id                 String       @id @default(uuid())
+  title              String
+  slug               String       @unique
+  description        String       @db.Text
+  prizeDescription   String       @map("prize_description") @db.Text
+  imageUrl           String?      @map("image_url")
+  ticketPriceCents   Int          @map("ticket_price_cents")
+  totalTickets       Int          @map("total_tickets")
+  minTicketsPerOrder Int          @default(1) @map("min_tickets_per_order")
+  maxTicketsPerOrder Int          @default(50) @map("max_tickets_per_order")
+  status             RaffleStatus @default(DRAFT)
+  drawDate           DateTime?    @map("draw_date")
+  winningNumber      Int?         @map("winning_number")
+  winnerUserId       String?      @map("winner_user_id")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  winnerUser User?           @relation("RaffleWinner", fields: [winnerUserId], references: [id])
+  packages   RafflePackage[]
+  orders     Order[]
+  tickets    RaffleTicket[]
+
+  @@index([status])
+  @@map("raffles")
+}
+
+model RafflePackage {
+  id              String  @id @default(uuid())
+  raffleId        String  @map("raffle_id")
+  name            String
+  quantity        Int
+  totalPriceCents Int     @map("total_price_cents")
+  isPopular       Boolean @default(false) @map("is_popular")
+
+  raffle Raffle @relation(fields: [raffleId], references: [id], onDelete: Cascade)
+
+  @@unique([raffleId, quantity])
+  @@map("raffle_packages")
+}
+
+model Order {
+  id               String      @id @default(uuid())
+  code             String      @unique
+  raffleId         String      @map("raffle_id")
+  userId           String      @map("user_id")
+  ticketNumbers    Int[]       @map("ticket_numbers")
+  quantity         Int
+  totalAmountCents Int         @map("total_amount_cents")
+  status           OrderStatus @default(PENDING)
+  pixPayload       String      @map("pix_payload") @db.Text
+  pixKeyUsed       String      @map("pix_key_used")
+  pixTxId          String      @map("pix_tx_id")
+  expiresAt        DateTime    @map("expires_at")
+  paidAt           DateTime?   @map("paid_at")
+  approvedById     String?     @map("approved_by_id")
+  adminNotes       String?     @map("admin_notes")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  raffle        Raffle         @relation(fields: [raffleId], references: [id])
+  user          User           @relation(fields: [userId], references: [id])
+  activeTickets RaffleTicket[]
+
+  @@index([raffleId, status])
+  @@index([userId, createdAt])
+  @@index([status, expiresAt])
+  @@map("orders")
+}
+
+model RaffleTicket {
+  id        String       @id @default(uuid())
+  raffleId  String       @map("raffle_id")
+  orderId   String       @map("order_id")
+  number    Int
+  status    TicketStatus @default(RESERVED)
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  raffle Raffle @relation(fields: [raffleId], references: [id], onDelete: Cascade)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([raffleId, number])
+  @@index([raffleId, status])
+  @@map("raffle_tickets")
+}
+
+model PixSettings {
+  id                  String   @id @default("default")
+  pixKey              String   @map("pix_key")
+  merchantName        String   @map("merchant_name")
+  merchantCity        String   @map("merchant_city")
+  expirationMinutes   Int      @default(30) @map("expiration_minutes")
+  whatsappSupport     String?  @map("whatsapp_support")
+  paymentInstructions String?  @map("payment_instructions") @db.Text
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("pix_settings")
+}

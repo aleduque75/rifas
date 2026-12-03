@@ -1,0 +1,93 @@
+# Docker Compose otimizado para deploy via Git no Dokploy (Oracle Cloud VPS - ARM64 / AMD64)
+# No Dokploy:
+# 1. Crie um projeto -> Add Service -> Compose -> conecte seu repositório Git
+# 2. Defina Compose Path = docker-compose.dokploy.yml
+# 3. Configure as variáveis de ambiente na aba Environment do Dokploy
+# 4. Na aba Domains do Dokploy:
+#    - Domínio do Frontend (ex: rifas.seudominio.com) -> Service: frontend, Port: 3000
+#    - Domínio da API (ex: api.seudominio.com) -> Service: backend, Port: 3333
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rifas_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-rifas_db}
+    volumes:
+      - rifas_pg_data:/var/lib/postgresql/data
+    networks:
+      - rifas_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rifas_user} -d ${POSTGRES_DB:-rifas_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER:-rifas_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-rifas_db}?schema=public
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_PHONE: ${ADMIN_PHONE:-11999999999}
+      PIX_KEY: ${PIX_KEY}
+      PIX_MERCHANT_NAME: ${PIX_MERCHANT_NAME:-RIFAS PREMIADAS}
+      PIX_MERCHANT_CITY: ${PIX_MERCHANT_CITY:-SAO PAULO}
+      PIX_EXPIRATION_MINUTES: ${PIX_EXPIRATION_MINUTES:-30}
+      PIX_WHATSAPP_SUPPORT: ${PIX_WHATSAPP_SUPPORT}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+    expose:
+      - "3333"
+    networks:
+      - rifas_internal
+      - dokploy-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3333/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-RifaPrime}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - "3000"
+    networks:
+      - dokploy-network
+
+volumes:
+  rifas_pg_data:
+
+networks:
+  rifas_internal:
+    driver: bridge
+  dokploy-network:
+    external: true

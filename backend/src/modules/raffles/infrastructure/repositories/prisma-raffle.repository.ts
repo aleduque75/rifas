@@ -1,0 +1,242 @@
+import { Injectable } from '@nestjs/common';
+import {
+  RaffleStatus as PrismaRaffleStatus,
+  TicketStatus as PrismaTicketStatus,
+} from '@prisma/client';
+import { PrismaService } from '../../../../infrastructure/database/prisma.service';
+import {
+  IRaffleRepository,
+  RaffleStats,
+  RaffleWithStats,
+  TicketBoardItem,
+} from '../../domain/repositories/raffle.repository.interface';
+import { Raffle } from '../../domain/entities/raffle.entity';
+import { RaffleStatus } from '../../domain/enums/raffle-status.enum';
+import { RaffleMapper } from '../mappers/raffle.mapper';
+
+@Injectable()
+export class PrismaRaffleRepository implements IRaffleRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async computeStats(
+    raffleId: string,
+    totalTickets: number,
+  ): Promise<RaffleStats> {
+    const grouped = await this.prisma.raffleTicket.groupBy({
+      by: ['status'],
+      where: { raffleId },
+      _count: { _all: true },
+    });
+
+    let soldCount = 0;
+    let reservedCount = 0;
+    for (const row of grouped) {
+      if (row.status === PrismaTicketStatus.PAID) {
+        soldCount = row._count._all;
+      } else if (row.status === PrismaTicketStatus.RESERVED) {
+        reservedCount = row._count._all;
+      }
+    }
+
+    const availableCount = Math.max(0, totalTickets - soldCount - reservedCount);
+    const progressPercent =
+      totalTickets > 0
+        ? Math.min(100, Math.round((soldCount / totalTickets) * 100))
+        : 0;
+
+    return {
+      soldCount,
+      reservedCount,
+      availableCount,
+      progressPercent,
+    };
+  }
+
+  async findById(id: string): Promise<RaffleWithStats | null> {
+    const raw = await this.prisma.raffle.findUnique({
+      where: { id },
+      include: {
+        packages: { orderBy: { quantity: 'asc' } },
+        winnerUser: { select: { id: true, name: true } },
+      },
+    });
+    if (!raw) return null;
+
+    const stats = await this.computeStats(raw.id, raw.totalTickets);
+    return {
+      raffle: RaffleMapper.toDomain(raw),
+      stats,
+      winner: raw.winnerUser,
+    };
+  }
+
+  async findBySlug(slug: string): Promise<RaffleWithStats | null> {
+    const raw = await this.prisma.raffle.findUnique({
+      where: { slug },
+      include: {
+        packages: { orderBy: { quantity: 'asc' } },
+        winnerUser: { select: { id: true, name: true } },
+      },
+    });
+    if (!raw) return null;
+
+    const stats = await this.computeStats(raw.id, raw.totalTickets);
+    return {
+      raffle: RaffleMapper.toDomain(raw),
+      stats,
+      winner: raw.winnerUser,
+    };
+  }
+
+  async findAll(options?: {
+    includeAllStatuses?: boolean;
+    status?: RaffleStatus;
+  }): Promise<RaffleWithStats[]> {
+    const where: { status?: PrismaRaffleStatus | { in: PrismaRaffleStatus[] } } =
+      {};
+
+    if (options?.status) {
+      where.status = options.status as unknown as PrismaRaffleStatus;
+    } else if (!options?.includeAllStatuses) {
+      where.status = {
+        in: [PrismaRaffleStatus.ACTIVE, PrismaRaffleStatus.FINISHED],
+      };
+    }
+
+    const raws = await this.prisma.raffle.findMany({
+      where,
+      include: {
+        packages: { orderBy: { quantity: 'asc' } },
+        winnerUser: { select: { id: true, name: true } },
+      },
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+    });
+
+    const results: RaffleWithStats[] = [];
+    for (const raw of raws) {
+      const stats = await this.computeStats(raw.id, raw.totalTickets);
+      results.push({
+        raffle: RaffleMapper.toDomain(raw),
+        stats,
+        winner: raw.winnerUser,
+      });
+    }
+    return results;
+  }
+
+  async findOccupiedTickets(raffleId: string): Promise<TicketBoardItem[]> {
+    const rows = await this.prisma.raffleTicket.findMany({
+      where: { raffleId },
+      select: { number: true, status: true },
+      orderBy: { number: 'asc' },
+    });
+    return rows.map((row) => ({
+      number: row.number,
+      status: row.status as 'RESERVED' | 'PAID',
+    }));
+  }
+
+  async findPaidTicketOwner(
+    raffleId: string,
+    ticketNumber: number,
+  ): Promise<{ userId: string; userName: string } | null> {
+    const ticket = await this.prisma.raffleTicket.findFirst({
+      where: {
+        raffleId,
+        number: ticketNumber,
+        status: PrismaTicketStatus.PAID,
+      },
+      include: {
+        order: {
+          include: {
+            user: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+    if (!ticket) return null;
+    return {
+      userId: ticket.order.user.id,
+      userName: ticket.order.user.name,
+    };
+  }
+
+  async findAllPaidTickets(
+    raffleId: string,
+  ): Promise<Array<{ number: number; userId: string; userName: string }>> {
+    const tickets = await this.prisma.raffleTicket.findMany({
+      where: {
+        raffleId,
+        status: PrismaTicketStatus.PAID,
+      },
+      include: {
+        order: {
+          include: {
+            user: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+    return tickets.map((t) => ({
+      number: t.number,
+      userId: t.order.user.id,
+      userName: t.order.user.name,
+    }));
+  }
+
+  async save(raffle: Raffle): Promise<RaffleWithStats> {
+    const data = RaffleMapper.toPersistence(raffle);
+    const packagesData = raffle.packages.map((pkg) => ({
+      id: pkg.id.toString(),
+      name: pkg.name,
+      quantity: pkg.quantity,
+      totalPriceCents: pkg.totalPrice.cents,
+      isPopular: pkg.isPopular,
+    }));
+
+    await this.prisma.$transaction(async (tx) => {
+      const exists = await tx.raffle.findUnique({ where: { id: data.id } });
+      if (exists) {
+        await tx.rafflePackage.deleteMany({ where: { raffleId: data.id } });
+        await tx.raffle.update({
+          where: { id: data.id },
+          data: {
+            title: data.title,
+            description: data.description,
+            prizeDescription: data.prizeDescription,
+            imageUrl: data.imageUrl,
+            ticketPriceCents: data.ticketPriceCents,
+            minTicketsPerOrder: data.minTicketsPerOrder,
+            maxTicketsPerOrder: data.maxTicketsPerOrder,
+            status: data.status,
+            drawDate: data.drawDate,
+            winningNumber: data.winningNumber,
+            winnerUserId: data.winnerUserId,
+            packages: {
+              create: packagesData,
+            },
+          },
+        });
+      } else {
+        await tx.raffle.create({
+          data: {
+            ...data,
+            packages: {
+              create: packagesData,
+            },
+          },
+        });
+      }
+    });
+
+    const refreshed = await this.findById(data.id);
+    if (!refreshed) {
+      throw new Error('Falha ao recarregar a rifa após salvar.');
+    }
+    return refreshed;
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.prisma.raffle.delete({ where: { id } });
+  }
+}
