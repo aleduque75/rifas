@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../../../../infrastructure/database/prisma.service';
 import {
   IRaffleRepository,
+  RaffleReportRawData,
   RaffleStats,
   RaffleWithStats,
   ResetRaffleHistoryResult,
@@ -183,6 +184,75 @@ export class PrismaRaffleRepository implements IRaffleRepository {
       userId: t.order.user.id,
       userName: t.order.user.name,
     }));
+  }
+
+  async findReportData(raffleId: string): Promise<RaffleReportRawData | null> {
+    const raffleWithStats = await this.findById(raffleId);
+    if (!raffleWithStats) return null;
+
+    const [orders, tickets] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { raffleId },
+        include: {
+          user: {
+            select: { id: true, name: true, phone: true, email: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.raffleTicket.findMany({
+        where: { raffleId },
+        include: {
+          order: {
+            select: {
+              id: true,
+              code: true,
+              paidAt: true,
+              createdAt: true,
+              user: {
+                select: { id: true, name: true, phone: true, email: true },
+              },
+            },
+          },
+        },
+        orderBy: { number: 'asc' },
+      }),
+    ]);
+
+    return {
+      raffleWithStats,
+      orders: orders.map((o) => ({
+        id: o.id,
+        code: o.code,
+        status: o.status as 'PENDING' | 'PAID' | 'CANCELLED' | 'EXPIRED',
+        quantity: o.quantity,
+        ticketNumbers: o.ticketNumbers,
+        totalAmountCents: o.totalAmountCents,
+        paidAt: o.paidAt,
+        createdAt: o.createdAt,
+        adminNotes: o.adminNotes,
+        buyer: {
+          id: o.user.id,
+          name: o.user.name,
+          phone: o.user.phone,
+          email: o.user.email,
+        },
+      })),
+      tickets: tickets.map((t) => ({
+        number: t.number,
+        status: t.status as 'RESERVED' | 'PAID',
+        orderId: t.order.id,
+        orderCode: t.order.code,
+        paidAt: t.order.paidAt,
+        createdAt: t.order.createdAt,
+        buyer: {
+          id: t.order.user.id,
+          name: t.order.user.name,
+          phone: t.order.user.phone,
+          email: t.order.user.email,
+        },
+      })),
+    };
   }
 
   async save(raffle: Raffle): Promise<RaffleWithStats> {

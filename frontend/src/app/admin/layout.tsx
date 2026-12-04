@@ -60,14 +60,18 @@ export default function AdminLayout({
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <aside className="lg:col-span-3">
+        <aside className="lg:col-span-3 print:hidden">
           <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
             <p className="px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
               Painel Administrativo
             </p>
             <nav className="mt-1 flex flex-row gap-1 overflow-x-auto lg:flex-col">
               {ADMIN_LINKS.map((item) => {
-                const active = pathname === item.href;
+                const active =
+                  item.href === '/admin'
+                    ? pathname === '/admin'
+                    : pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
                 const Icon = item.icon;
                 return (
                   <Link
@@ -88,7 +92,7 @@ export default function AdminLayout({
           </div>
         </aside>
 
-        <div className="lg:col-span-9">{children}</div>
+        <div className="lg:col-span-9 print:col-span-12">{children}</div>
       </div>
     </div>
   );

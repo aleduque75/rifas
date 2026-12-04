@@ -30,6 +30,42 @@ export interface ResetRaffleHistoryResult {
   deletedTicketsCount: number;
 }
 
+export interface RaffleReportBuyerInfo {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+}
+
+export interface RaffleReportOrderRecord {
+  id: string;
+  code: string;
+  status: 'PENDING' | 'PAID' | 'CANCELLED' | 'EXPIRED';
+  quantity: number;
+  ticketNumbers: number[];
+  totalAmountCents: number;
+  paidAt: Date | null;
+  createdAt: Date;
+  adminNotes: string | null;
+  buyer: RaffleReportBuyerInfo;
+}
+
+export interface RaffleReportTicketRecord {
+  number: number;
+  status: 'RESERVED' | 'PAID';
+  orderId: string;
+  orderCode: string;
+  paidAt: Date | null;
+  createdAt: Date;
+  buyer: RaffleReportBuyerInfo;
+}
+
+export interface RaffleReportRawData {
+  raffleWithStats: RaffleWithStats;
+  orders: RaffleReportOrderRecord[];
+  tickets: RaffleReportTicketRecord[];
+}
+
 export interface IRaffleRepository {
   findById(id: string): Promise<RaffleWithStats | null>;
   findBySlug(slug: string): Promise<RaffleWithStats | null>;
@@ -45,6 +81,7 @@ export interface IRaffleRepository {
   findAllPaidTickets(
     raffleId: string,
   ): Promise<Array<{ number: number; userId: string; userName: string }>>;
+  findReportData(raffleId: string): Promise<RaffleReportRawData | null>;
   save(raffle: Raffle): Promise<RaffleWithStats>;
   resetHistory(raffle: Raffle): Promise<ResetRaffleHistoryResult>;
   delete(id: string): Promise<void>;

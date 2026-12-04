@@ -26,6 +26,7 @@ import { UpdateRaffleUseCase } from '../../application/use-cases/update-raffle.u
 import { ListRafflesUseCase } from '../../application/use-cases/list-raffles.use-case';
 import { DrawRaffleWinnerUseCase } from '../../application/use-cases/draw-raffle-winner.use-case';
 import { ResetRaffleHistoryUseCase } from '../../application/use-cases/reset-raffle-history.use-case';
+import { GetRaffleReportUseCase } from '../../application/use-cases/get-raffle-report.use-case';
 import { DeleteRaffleUseCase } from '../../application/use-cases/delete-raffle.use-case';
 
 @ApiTags('Admin - Rifas')
@@ -40,6 +41,7 @@ export class AdminRafflesController {
     private readonly updateRaffleUseCase: UpdateRaffleUseCase,
     private readonly drawRaffleWinnerUseCase: DrawRaffleWinnerUseCase,
     private readonly resetRaffleHistoryUseCase: ResetRaffleHistoryUseCase,
+    private readonly getRaffleReportUseCase: GetRaffleReportUseCase,
     private readonly deleteRaffleUseCase: DeleteRaffleUseCase,
   ) {}
 
@@ -47,6 +49,14 @@ export class AdminRafflesController {
   @ApiOperation({ summary: 'Listar todas as rifas (incluindo rascunhos e pausadas)' })
   listAll() {
     return this.listRafflesUseCase.execute({ includeAllStatuses: true });
+  }
+
+  @Get(':id/report')
+  @ApiOperation({
+    summary: 'Relatório completo de compradores, cotas vendidas/reservadas e pedidos da rifa',
+  })
+  getReport(@Param('id') id: string) {
+    return this.getRaffleReportUseCase.execute(id);
   }
 
   @Post()

@@ -82,6 +82,85 @@ export interface ResetRaffleResponse {
   deletedTicketsCount: number;
 }
 
+export interface RaffleReportBuyer {
+  userId: string;
+  name: string;
+  phone: string;
+  email: string;
+  paidTicketsCount: number;
+  reservedTicketsCount: number;
+  paidTicketsFormatted: string[];
+  reservedTicketsFormatted: string[];
+  paidOrdersCount: number;
+  pendingOrdersCount: number;
+  totalPaidCents: number;
+  totalPaidReais: number;
+  totalPendingCents: number;
+  totalPendingReais: number;
+  lastOrderAt: string;
+}
+
+export interface RaffleReportTicket {
+  number: number;
+  numberFormatted: string;
+  status: 'RESERVED' | 'PAID';
+  orderId: string;
+  orderCode: string;
+  paidAt: string | null;
+  createdAt: string;
+  buyer: {
+    id: string;
+    name: string;
+    phone: string;
+    email: string;
+  };
+}
+
+export interface RaffleReportOrder {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  quantity: number;
+  ticketNumbersFormatted: string[];
+  totalAmountCents: number;
+  totalAmountReais: number;
+  paidAt: string | null;
+  createdAt: string;
+  adminNotes: string | null;
+  buyer: {
+    id: string;
+    name: string;
+    phone: string;
+    email: string;
+  };
+}
+
+export interface RaffleReportSummary {
+  totalTickets: number;
+  paidTicketsCount: number;
+  reservedTicketsCount: number;
+  availableTicketsCount: number;
+  progressPercent: number;
+  confirmedRevenueCents: number;
+  confirmedRevenueReais: number;
+  pendingRevenueCents: number;
+  pendingRevenueReais: number;
+  uniquePaidBuyersCount: number;
+  uniqueTotalBuyersCount: number;
+  paidOrdersCount: number;
+  pendingOrdersCount: number;
+  cancelledOrdersCount: number;
+  expiredOrdersCount: number;
+}
+
+export interface RaffleReport {
+  raffle: Raffle;
+  summary: RaffleReportSummary;
+  buyers: RaffleReportBuyer[];
+  tickets: RaffleReportTicket[];
+  orders: RaffleReportOrder[];
+}
+
 export interface Order {
   id: string;
   code: string;
