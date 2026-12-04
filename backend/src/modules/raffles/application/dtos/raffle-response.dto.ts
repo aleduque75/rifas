@@ -45,3 +45,9 @@ export interface RaffleTicketsBoardResponseDto {
   reservedNumbers: number[];
   paidNumbers: number[];
 }
+
+export interface ResetRaffleResponseDto {
+  raffle: RaffleResponseDto;
+  deletedOrdersCount: number;
+  deletedTicketsCount: number;
+}

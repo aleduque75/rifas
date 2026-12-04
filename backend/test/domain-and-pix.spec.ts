@@ -5,6 +5,7 @@ import { Slug } from '../src/modules/raffles/domain/value-objects/slug.vo';
 import { TicketNumber } from '../src/modules/raffles/domain/value-objects/ticket-number.vo';
 import { Raffle } from '../src/modules/raffles/domain/entities/raffle.entity';
 import { RafflePackage } from '../src/modules/raffles/domain/entities/raffle-package.entity';
+import { RaffleStatus } from '../src/modules/raffles/domain/enums/raffle-status.enum';
 import { Order } from '../src/modules/orders/domain/entities/order.entity';
 import { OrderStatus } from '../src/modules/orders/domain/enums/order-status.enum';
 import { StaticPixBrCodeAdapter } from '../src/modules/orders/infrastructure/adapters/static-pix-brcode.adapter';
@@ -62,6 +63,31 @@ describe('Domain Value Objects, Entities & PIX BR Code', () => {
     expect(promo.finalTotal.cents).toBe(8000);
     expect(promo.discountCents).toBe(2000);
     expect(promo.appliedPackage?.name).toBe('Combo 10');
+  });
+
+  it('resets Raffle draw history and activates immediately or pauses when finished', () => {
+    const raffle = Raffle.create({
+      title: 'Rifa de Teste',
+      description: 'Descrição de teste da rifa.',
+      prizeDescription: 'Prêmio teste',
+      ticketPrice: Money.fromReais(10),
+      totalTickets: 100,
+    });
+
+    raffle.finishWithWinner(42, 'winner-user-1');
+    expect(raffle.status).toBe(RaffleStatus.FINISHED);
+    expect(raffle.winningNumber).toBe(42);
+    expect(raffle.winnerUserId).toBe('winner-user-1');
+
+    raffle.resetHistory(false);
+    expect(raffle.status).toBe(RaffleStatus.PAUSED);
+    expect(raffle.winningNumber).toBeNull();
+    expect(raffle.winnerUserId).toBeNull();
+
+    raffle.resetHistory(true);
+    expect(raffle.status).toBe(RaffleStatus.ACTIVE);
+    expect(raffle.winningNumber).toBeNull();
+    expect(raffle.winnerUserId).toBeNull();
   });
 
   it('enforces Order state transitions on approve/cancel', () => {

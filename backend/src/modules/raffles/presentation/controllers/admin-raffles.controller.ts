@@ -18,12 +18,14 @@ import { UserRole } from '../../../auth/domain/enums/user-role.enum';
 import { CreateRaffleDto } from '../../application/dtos/create-raffle.dto';
 import {
   DrawWinnerDto,
+  ResetRaffleDto,
   UpdateRaffleDto,
 } from '../../application/dtos/update-raffle.dto';
 import { CreateRaffleUseCase } from '../../application/use-cases/create-raffle.use-case';
 import { UpdateRaffleUseCase } from '../../application/use-cases/update-raffle.use-case';
 import { ListRafflesUseCase } from '../../application/use-cases/list-raffles.use-case';
 import { DrawRaffleWinnerUseCase } from '../../application/use-cases/draw-raffle-winner.use-case';
+import { ResetRaffleHistoryUseCase } from '../../application/use-cases/reset-raffle-history.use-case';
 import { DeleteRaffleUseCase } from '../../application/use-cases/delete-raffle.use-case';
 
 @ApiTags('Admin - Rifas')
@@ -37,6 +39,7 @@ export class AdminRafflesController {
     private readonly createRaffleUseCase: CreateRaffleUseCase,
     private readonly updateRaffleUseCase: UpdateRaffleUseCase,
     private readonly drawRaffleWinnerUseCase: DrawRaffleWinnerUseCase,
+    private readonly resetRaffleHistoryUseCase: ResetRaffleHistoryUseCase,
     private readonly deleteRaffleUseCase: DeleteRaffleUseCase,
   ) {}
 
@@ -62,6 +65,15 @@ export class AdminRafflesController {
   @ApiOperation({ summary: 'Realizar sorteio (aleatório ou por número da Loteria Federal)' })
   drawWinner(@Param('id') id: string, @Body() dto: DrawWinnerDto) {
     return this.drawRaffleWinnerUseCase.execute(id, dto);
+  }
+
+  @Post(':id/reset')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Zerar rifa e limpar todo o histórico de pedidos, cotas e ganhador',
+  })
+  resetHistory(@Param('id') id: string, @Body() dto: ResetRaffleDto) {
+    return this.resetRaffleHistoryUseCase.execute(id, dto);
   }
 
   @Delete(':id')

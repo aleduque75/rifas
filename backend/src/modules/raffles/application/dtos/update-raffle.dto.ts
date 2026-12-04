@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -103,4 +104,15 @@ export class DrawWinnerDto {
   @IsInt()
   @Min(1)
   winningNumber?: number;
+}
+
+export class ResetRaffleDto {
+  @ApiPropertyOptional({
+    description:
+      'Se verdadeiro (padrão), ativa a rifa imediatamente após zerar para colocá-la para rodar.',
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  activateImmediately?: boolean;
 }

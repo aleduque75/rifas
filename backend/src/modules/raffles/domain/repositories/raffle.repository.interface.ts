@@ -24,6 +24,12 @@ export interface TicketBoardItem {
   status: 'RESERVED' | 'PAID';
 }
 
+export interface ResetRaffleHistoryResult {
+  raffle: RaffleWithStats;
+  deletedOrdersCount: number;
+  deletedTicketsCount: number;
+}
+
 export interface IRaffleRepository {
   findById(id: string): Promise<RaffleWithStats | null>;
   findBySlug(slug: string): Promise<RaffleWithStats | null>;
@@ -40,5 +46,6 @@ export interface IRaffleRepository {
     raffleId: string,
   ): Promise<Array<{ number: number; userId: string; userName: string }>>;
   save(raffle: Raffle): Promise<RaffleWithStats>;
+  resetHistory(raffle: Raffle): Promise<ResetRaffleHistoryResult>;
   delete(id: string): Promise<void>;
 }

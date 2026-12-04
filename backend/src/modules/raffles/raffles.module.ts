@@ -7,6 +7,7 @@ import { ListRafflesUseCase } from './application/use-cases/list-raffles.use-cas
 import { GetRaffleBySlugUseCase } from './application/use-cases/get-raffle-by-slug.use-case';
 import { GetRaffleTicketsUseCase } from './application/use-cases/get-raffle-tickets.use-case';
 import { DrawRaffleWinnerUseCase } from './application/use-cases/draw-raffle-winner.use-case';
+import { ResetRaffleHistoryUseCase } from './application/use-cases/reset-raffle-history.use-case';
 import { DeleteRaffleUseCase } from './application/use-cases/delete-raffle.use-case';
 import { RafflesController } from './presentation/controllers/raffles.controller';
 import { AdminRafflesController } from './presentation/controllers/admin-raffles.controller';
@@ -21,6 +22,7 @@ import { AdminRafflesController } from './presentation/controllers/admin-raffles
     GetRaffleBySlugUseCase,
     GetRaffleTicketsUseCase,
     DrawRaffleWinnerUseCase,
+    ResetRaffleHistoryUseCase,
     DeleteRaffleUseCase,
   ],
   exports: [RAFFLE_REPOSITORY],

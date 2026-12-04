@@ -35,7 +35,7 @@ export function HybridTicketSelector({
   submitting,
   onSubmitOrder,
 }: HybridTicketSelectorProps) {
-  const [mode, setMode] = useState<'RANDOM' | 'MANUAL'>('RANDOM');
+  const [mode, setMode] = useState<'RANDOM' | 'MANUAL'>('MANUAL');
   const [randomQty, setRandomQty] = useState<number>(
     Math.max(raffle.minTicketsPerOrder, raffle.packages[0]?.quantity ?? 1),
   );
@@ -144,18 +144,6 @@ export function HybridTicketSelector({
       <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
         <button
           type="button"
-          onClick={() => setMode('RANDOM')}
-          className={`flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition ${
-            mode === 'RANDOM'
-              ? 'bg-white text-emerald-700 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Shuffle className="h-4 w-4" />
-          Aleatório & Combos
-        </button>
-        <button
-          type="button"
           onClick={() => setMode('MANUAL')}
           className={`flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition ${
             mode === 'MANUAL'
@@ -171,6 +159,18 @@ export function HybridTicketSelector({
             </span>
           )}
         </button>
+        <button
+          type="button"
+          onClick={() => setMode('RANDOM')}
+          className={`flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition ${
+            mode === 'RANDOM'
+              ? 'bg-white text-emerald-700 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Shuffle className="h-4 w-4" />
+          Aleatório & Combos
+        </button>
       </div>
 
       {/* Promo Packages (highlighted in both modes, directly clickable in RANDOM) */}
@@ -184,8 +184,7 @@ export function HybridTicketSelector({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {raffle.packages.map((pkg) => {
-              const isSelected =
-                mode === 'RANDOM' && randomQty === pkg.quantity;
+              const isSelected = activeQuantity === pkg.quantity;
               return (
                 <button
                   key={pkg.id}

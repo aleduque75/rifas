@@ -76,6 +76,12 @@ export interface RaffleTicketsBoard {
   paidNumbers: number[];
 }
 
+export interface ResetRaffleResponse {
+  raffle: Raffle;
+  deletedOrdersCount: number;
+  deletedTicketsCount: number;
+}
+
 export interface Order {
   id: string;
   code: string;

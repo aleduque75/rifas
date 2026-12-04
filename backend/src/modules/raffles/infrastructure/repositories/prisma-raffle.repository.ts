@@ -8,6 +8,7 @@ import {
   IRaffleRepository,
   RaffleStats,
   RaffleWithStats,
+  ResetRaffleHistoryResult,
   TicketBoardItem,
 } from '../../domain/repositories/raffle.repository.interface';
 import { Raffle } from '../../domain/entities/raffle.entity';
@@ -236,6 +237,44 @@ export class PrismaRaffleRepository implements IRaffleRepository {
       throw new Error('Falha ao recarregar a rifa após salvar.');
     }
     return refreshed;
+  }
+
+  async resetHistory(raffle: Raffle): Promise<ResetRaffleHistoryResult> {
+    const raffleId = raffle.id.toString();
+
+    const { deletedOrdersCount, deletedTicketsCount } =
+      await this.prisma.$transaction(async (tx) => {
+        const deletedTickets = await tx.raffleTicket.deleteMany({
+          where: { raffleId },
+        });
+        const deletedOrders = await tx.order.deleteMany({
+          where: { raffleId },
+        });
+        await tx.raffle.update({
+          where: { id: raffleId },
+          data: {
+            status: raffle.status as unknown as PrismaRaffleStatus,
+            winningNumber: raffle.winningNumber,
+            winnerUserId: raffle.winnerUserId,
+          },
+        });
+
+        return {
+          deletedOrdersCount: deletedOrders.count,
+          deletedTicketsCount: deletedTickets.count,
+        };
+      });
+
+    const refreshed = await this.findById(raffleId);
+    if (!refreshed) {
+      throw new Error('Falha ao recarregar a rifa após zerar o histórico.');
+    }
+
+    return {
+      raffle: refreshed,
+      deletedOrdersCount,
+      deletedTicketsCount,
+    };
   }
 
   async delete(id: string): Promise<void> {

@@ -199,6 +199,20 @@ export class Raffle extends Entity<RaffleProps> {
     this.props.updatedAt = new Date();
   }
 
+  public resetHistory(activateImmediately = true): void {
+    this.props.winningNumber = null;
+    this.props.winnerUserId = null;
+    if (activateImmediately) {
+      this.props.status = RaffleStatus.ACTIVE;
+    } else if (
+      this.props.status === RaffleStatus.FINISHED ||
+      this.props.status === RaffleStatus.CANCELLED
+    ) {
+      this.props.status = RaffleStatus.PAUSED;
+    }
+    this.props.updatedAt = new Date();
+  }
+
   public formatTicketNumber(num: number): string {
     const padLength = Math.max(3, String(this.props.totalTickets).length);
     return String(num).padStart(padLength, '0');

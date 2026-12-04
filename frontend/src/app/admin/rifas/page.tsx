@@ -3,17 +3,19 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ExternalLink,
   ImagePlus,
   Pause,
   Pencil,
   Play,
   Plus,
+  RotateCcw,
   Trash2,
   Trophy,
   UploadCloud,
 } from 'lucide-react';
-import { Raffle, RaffleStatus } from '@/types';
+import { Raffle, RaffleStatus, ResetRaffleResponse } from '@/types';
 import { apiRequest, apiUploadFile } from '@/lib/api';
 import { formatBRL, RAFFLE_STATUS_META } from '@/lib/format';
 import { ModalDialog } from '@/components/ui/ModalDialog';
@@ -74,6 +76,11 @@ export default function AdminRafflesPage() {
   const [drawRaffle, setDrawRaffle] = useState<Raffle | null>(null);
   const [manualWinNum, setManualWinNum] = useState('');
   const [drawing, setDrawing] = useState(false);
+
+  // Reset History Modal
+  const [resetRaffle, setResetRaffle] = useState<Raffle | null>(null);
+  const [resetActivate, setResetActivate] = useState(true);
+  const [resetting, setResetting] = useState(false);
 
   const loadRaffles = useCallback(async () => {
     setLoading(true);
@@ -281,6 +288,42 @@ export default function AdminRafflesPage() {
     }
   };
 
+  const openResetModal = (raffle: Raffle) => {
+    setResetRaffle(raffle);
+    setResetActivate(true);
+  };
+
+  const handleResetRaffle = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!resetRaffle) return;
+    setResetting(true);
+    setFeedback(null);
+    try {
+      const result = await apiRequest<ResetRaffleResponse>(
+        `/admin/raffles/${resetRaffle.id}/reset`,
+        {
+          method: 'POST',
+          auth: true,
+          body: { activateImmediately: resetActivate },
+        },
+      );
+      const nextStatusLabel = RAFFLE_STATUS_META[result.raffle.status].label;
+      setFeedback(
+        `Rifa "${resetRaffle.title}" zerada! ${result.deletedOrdersCount} pedido(s) e ${result.deletedTicketsCount} cota(s) removidos do histórico. Status atual: ${nextStatusLabel}.`,
+      );
+      setResetRaffle(null);
+      await loadRaffles();
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao zerar histórico da rifa.',
+      );
+    } finally {
+      setResetting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -403,6 +446,16 @@ export default function AdminRafflesPage() {
                         </button>
                       </>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => openResetModal(raffle)}
+                      title="Zerar cotas, apagar histórico de pedidos e reiniciar rifa"
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Zerar
+                    </button>
 
                     {raffle.stats.soldCount === 0 &&
                       raffle.stats.reservedCount === 0 && (
@@ -847,6 +900,87 @@ export default function AdminRafflesPage() {
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      {/* Reset History Confirmation Modal */}
+      <ModalDialog
+        open={Boolean(resetRaffle)}
+        onClose={() => {
+          if (!resetting) setResetRaffle(null);
+        }}
+        title={`Zerar e Limpar Histórico — ${resetRaffle?.title}`}
+      >
+        {resetRaffle && (
+          <form onSubmit={handleResetRaffle} className="space-y-4">
+            <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+              <div className="space-y-1.5">
+                <p className="font-bold">
+                  Esta ação é permanente e limpa todo o histórico desta rifa:
+                </p>
+                <ul className="list-disc space-y-1 pl-4 text-xs text-rose-800">
+                  <li>
+                    Apaga <strong>todos os pedidos</strong> desta rifa
+                    (pendentes, pagos, cancelados e expirados) do histórico e do
+                    painel.
+                  </li>
+                  <li>
+                    Libera <strong>todas as {resetRaffle.totalTickets} cotas</strong>{' '}
+                    (atualmente {resetRaffle.stats.soldCount} paga(s) e{' '}
+                    {resetRaffle.stats.reservedCount} reservada(s)).
+                  </li>
+                  <li>Remove qualquer ganhador ou sorteio anterior.</li>
+                  <li>
+                    Mantém intactos título, imagem, valor, pacotes e descrição
+                    da rifa.
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={resetActivate}
+                onChange={(e) => setResetActivate(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>
+                <strong className="block text-slate-900">
+                  Ativar rifa imediatamente após zerar
+                </strong>
+                <span className="text-xs text-slate-500">
+                  Deixa a rifa com status <strong>Ativa</strong> e pronta para
+                  receber reservas reais agora mesmo.
+                </span>
+              </span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={resetting}
+                onClick={() => setResetRaffle(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={resetting}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                <RotateCcw className="h-4 w-4" />
+                {resetting
+                  ? 'Zerando...'
+                  : resetActivate
+                    ? 'Zerar e Colocar para Rodar'
+                    : 'Zerar e Limpar Histórico'}
+              </button>
+            </div>
+          </form>
+        )}
       </ModalDialog>
     </div>
   );
