@@ -105,6 +105,36 @@ function formatTicketsPreview(tickets: string[], maxItems = 25): string {
   return shown;
 }
 
+function normalizeWhatsAppPhoneBR(rawPhone: string): string | null {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  if (digits.startsWith('55') && digits.length >= 12) {
+    return digits;
+  }
+  if (digits.length === 10 || digits.length === 11) {
+    return `55${digits}`;
+  }
+  return digits;
+}
+
+function buildBuyerWhatsAppUrl(
+  order: OrderResponseDto,
+  kind: 'APPROVED' | 'PENDING',
+): string | null {
+  const phone = normalizeWhatsAppPhoneBR(order.buyer.phone);
+  if (!phone) return null;
+
+  const firstName = order.buyer.name.trim().split(/\s+/)[0] || 'Participante';
+  const ticketsText = formatTicketsPreview(order.ticketNumbersFormatted, 40);
+
+  const message =
+    kind === 'APPROVED'
+      ? `Olá, ${firstName}! ✅ Seu pagamento PIX da rifa "${order.raffle.title}" (Pedido ${order.code}) foi CONFIRMADO!\n\n🎟️ Seus números da sorte: ${ticketsText}\n\nObrigado por participar e boa sorte! 🍀`
+      : `Olá, ${firstName}! Passando para confirmar sua reserva na rifa "${order.raffle.title}" (Pedido ${order.code} — ${formatBRL(order.totalAmountReais)}).\n\n🔢 Cotas reservadas: ${ticketsText}\n\nAssim que fizer o PIX, nos avise por aqui para liberarmos a confirmação!`;
+
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
 @Injectable()
 export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramBotService.name);
@@ -253,13 +283,28 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     return true;
   }
 
-  private buildOrderActionKeyboard(orderId: string) {
+  private buildOrderActionKeyboard(order: OrderResponseDto) {
+    const rows: Array<Array<{ text: string; callback_data?: string; url?: string }>> = [
+      [
+        { text: '✅ Aprovar PIX', callback_data: `approve:${order.id}` },
+        { text: '❌ Recusar', callback_data: `reject:${order.id}` },
+      ],
+    ];
+    const whatsappUrl = buildBuyerWhatsAppUrl(order, 'PENDING');
+    if (whatsappUrl) {
+      rows.push([{ text: '💬 Chamar no WhatsApp', url: whatsappUrl }]);
+    }
+    return { inline_keyboard: rows };
+  }
+
+  private buildApprovedWhatsAppKeyboard(order: OrderResponseDto) {
+    const whatsappUrl = buildBuyerWhatsAppUrl(order, 'APPROVED');
+    if (!whatsappUrl) {
+      return { inline_keyboard: [] };
+    }
     return {
       inline_keyboard: [
-        [
-          { text: '✅ Aprovar PIX', callback_data: `approve:${orderId}` },
-          { text: '❌ Recusar', callback_data: `reject:${orderId}` },
-        ],
+        [{ text: '📱 Enviar confirmação no WhatsApp', url: whatsappUrl }],
       ],
     };
   }
@@ -300,7 +345,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         '🎟️ <b>NOVA RESERVA DE COTAS</b>',
         'Aguardando pagamento PIX. Você pode aprovar assim que cair na conta:',
       );
-      const replyMarkup = this.buildOrderActionKeyboard(order.id);
+      const replyMarkup = this.buildOrderActionKeyboard(order);
 
       await Promise.all(
         adminChatIds.map(async (chatId) => {
@@ -339,7 +384,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         'Confira no extrato do seu banco e clique abaixo para dar baixa:',
         buyerNote,
       );
-      const replyMarkup = this.buildOrderActionKeyboard(order.id);
+      const replyMarkup = this.buildOrderActionKeyboard(order);
 
       let sentAny = false;
       for (const chatId of adminChatIds) {
@@ -403,12 +448,18 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         `🔢 <b>Cotas (${order.quantity}):</b> ${escapeHtml(formatTicketsPreview(order.ticketNumbersFormatted))}`,
       ].join('\n');
 
+      const replyMarkup =
+        action === 'APPROVED'
+          ? this.buildApprovedWhatsAppKeyboard(order)
+          : undefined;
+
       await Promise.all(
         adminChatIds.map((chatId) =>
           this.callApi(botToken, 'sendMessage', {
             chat_id: chatId,
             text,
             parse_mode: 'HTML',
+            ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
           }),
         ),
       );
@@ -680,7 +731,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
           chat_id: chatId,
           text,
           parse_mode: 'HTML',
-          reply_markup: this.buildOrderActionKeyboard(order.id),
+          reply_markup: this.buildOrderActionKeyboard(order),
         });
       }
     }
@@ -723,6 +774,9 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
 
     let statusLine = '';
     let toastText = '';
+    let nextReplyMarkup: { inline_keyboard: unknown[] } = {
+      inline_keyboard: [],
+    };
 
     try {
       if (action === 'approve') {
@@ -733,6 +787,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         );
         toastText = `✅ PIX do pedido ${updated.code} aprovado!`;
         statusLine = `\n\n✅ <b>PIX APROVADO</b> por ${escapeHtml(actorLabel)} em ${escapeHtml(formatDateTimeBR(new Date()))}`;
+        nextReplyMarkup = this.buildApprovedWhatsAppKeyboard(updated);
       } else {
         const updated = await this.rejectOrderUseCase.execute(
           orderId,
@@ -767,7 +822,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
           message_id: query.message.message_id,
           caption: nextCaption,
           parse_mode: 'HTML',
-          reply_markup: { inline_keyboard: [] },
+          reply_markup: nextReplyMarkup,
         });
       } else {
         const baseText = escapeHtml(query.message.text || '');
@@ -776,7 +831,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
           message_id: query.message.message_id,
           text: `${baseText}${statusLine}`,
           parse_mode: 'HTML',
-          reply_markup: { inline_keyboard: [] },
+          reply_markup: nextReplyMarkup,
         });
       }
     }

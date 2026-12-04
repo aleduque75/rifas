@@ -1,11 +1,42 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, MessageCircle, Search, XCircle } from 'lucide-react';
 import { Order, OrderStatus } from '@/types';
 import { apiRequest } from '@/lib/api';
 import { formatBRL, formatDateBR, ORDER_STATUS_META } from '@/lib/format';
 import { ModalDialog } from '@/components/ui/ModalDialog';
+
+function buildBuyerWhatsAppUrl(
+  order: Order,
+  kind: 'APPROVED' | 'PENDING',
+): string | null {
+  const digits = order.buyer.phone.replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const phone =
+    digits.startsWith('55') && digits.length >= 12
+      ? digits
+      : digits.length === 10 || digits.length === 11
+        ? `55${digits}`
+        : digits;
+
+  const firstName = order.buyer.name.trim().split(/\s+/)[0] || 'Participante';
+  const ticketsText = order.ticketNumbersFormatted
+    .slice(0, 40)
+    .map((n) => `#${n}`)
+    .join(', ');
+  const ticketsSuffix =
+    order.ticketNumbersFormatted.length > 40
+      ? ` ... (+${order.ticketNumbersFormatted.length - 40} cotas)`
+      : '';
+
+  const message =
+    kind === 'APPROVED'
+      ? `Olá, ${firstName}! ✅ Seu pagamento PIX da rifa "${order.raffle.title}" (Pedido ${order.code}) foi CONFIRMADO!\n\n🎟️ Seus números da sorte: ${ticketsText}${ticketsSuffix}\n\nObrigado por participar e boa sorte! 🍀`
+      : `Olá, ${firstName}! Passando para confirmar sua reserva na rifa "${order.raffle.title}" (Pedido ${order.code} — ${formatBRL(order.totalAmountReais)}).\n\n🔢 Cotas reservadas: ${ticketsText}${ticketsSuffix}\n\nAssim que fizer o PIX, nos avise por aqui para liberarmos a confirmação!`;
+
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -17,7 +48,10 @@ export default function AdminOrdersPage() {
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT' | null>(null);
   const [notes, setNotes] = useState('');
   const [processing, setProcessing] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    whatsappUrl?: string | null;
+  } | null>(null);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -70,15 +104,20 @@ export default function AdminOrdersPage() {
 
       setFeedback(
         actionType === 'APPROVE'
-          ? `Pedido ${selectedOrder.code} aprovado com sucesso!`
-          : `Pedido ${selectedOrder.code} cancelado e cotas liberadas.`,
+          ? {
+              text: `Pedido ${selectedOrder.code} aprovado com sucesso!`,
+              whatsappUrl: buildBuyerWhatsAppUrl(selectedOrder, 'APPROVED'),
+            }
+          : {
+              text: `Pedido ${selectedOrder.code} cancelado e cotas liberadas.`,
+            },
       );
       closeModal();
       await loadOrders();
     } catch (err) {
-      setFeedback(
-        err instanceof Error ? err.message : 'Erro ao processar pedido.',
-      );
+      setFeedback({
+        text: err instanceof Error ? err.message : 'Erro ao processar pedido.',
+      });
     } finally {
       setProcessing(false);
     }
@@ -100,9 +139,20 @@ export default function AdminOrdersPage() {
         <div
           role="status"
           aria-live="polite"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
         >
-          {feedback}
+          <span>{feedback.text}</span>
+          {feedback.whatsappUrl && (
+            <a
+              href={feedback.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-green-700"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Enviar confirmação no WhatsApp
+            </a>
+          )}
         </div>
       )}
 
@@ -202,7 +252,7 @@ export default function AdminOrdersPage() {
                     </p>
 
                     {order.status === 'PENDING' && (
-                      <div className="mt-1 flex gap-2">
+                      <div className="mt-1 flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() => openActionModal(order, 'APPROVE')}
@@ -219,8 +269,32 @@ export default function AdminOrdersPage() {
                           <XCircle className="h-4 w-4" />
                           Recusar
                         </button>
+                        {buildBuyerWhatsAppUrl(order, 'PENDING') && (
+                          <a
+                            href={buildBuyerWhatsAppUrl(order, 'PENDING')!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-xs font-bold text-green-700 transition hover:bg-green-100"
+                          >
+                            <MessageCircle className="h-4 w-4" />
+                            WhatsApp
+                          </a>
+                        )}
                       </div>
                     )}
+
+                    {order.status === 'PAID' &&
+                      buildBuyerWhatsAppUrl(order, 'APPROVED') && (
+                        <a
+                          href={buildBuyerWhatsAppUrl(order, 'APPROVED')!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-green-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-green-700"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          Enviar confirmação no WhatsApp
+                        </a>
+                      )}
                   </div>
                 </div>
 
