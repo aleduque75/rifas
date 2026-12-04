@@ -81,7 +81,13 @@ export async function apiUploadFile<T>(
 ): Promise<T> {
   const formData = new FormData();
   formData.append('file', file);
+  return apiPostFormData<T>(path, formData);
+}
 
+export async function apiPostFormData<T>(
+  path: string,
+  formData: FormData,
+): Promise<T> {
   const headers: Record<string, string> = {};
   const token = getStoredToken();
   if (token) {
@@ -99,7 +105,7 @@ export async function apiUploadFile<T>(
     const rawMsg = data?.message;
     const message = Array.isArray(rawMsg)
       ? rawMsg.join(', ')
-      : rawMsg || 'Erro ao enviar imagem.';
+      : rawMsg || 'Erro ao enviar dados.';
     throw new ApiError(message, res.status, data?.code);
   }
 

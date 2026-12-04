@@ -21,6 +21,7 @@ import { ApproveOrderUseCase } from '../../application/use-cases/approve-order.u
 import { RejectOrderUseCase } from '../../application/use-cases/reject-order.use-case';
 import { ExpirePendingOrdersUseCase } from '../../application/use-cases/expire-pending-orders.use-case';
 import { GetAdminDashboardUseCase } from '../../application/use-cases/get-admin-dashboard.use-case';
+import { TelegramBotService } from '../../infrastructure/telegram/telegram-bot.service';
 
 @ApiTags('Admin - Pedidos & Aprovação PIX')
 @Controller('admin')
@@ -34,6 +35,7 @@ export class AdminOrdersController {
     private readonly rejectOrderUseCase: RejectOrderUseCase,
     private readonly expirePendingOrdersUseCase: ExpirePendingOrdersUseCase,
     private readonly getAdminDashboardUseCase: GetAdminDashboardUseCase,
+    private readonly telegramBotService: TelegramBotService,
   ) {}
 
   @Get('dashboard')
@@ -57,22 +59,34 @@ export class AdminOrdersController {
 
   @Post('orders/:id/approve')
   @ApiOperation({ summary: 'Aprovar pagamento PIX manualmente e confirmar cotas' })
-  approve(
+  async approve(
     @Param('id') id: string,
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: AdminOrderActionDto,
   ) {
-    return this.approveOrderUseCase.execute(id, admin.id, dto.notes);
+    const updated = await this.approveOrderUseCase.execute(
+      id,
+      admin.id,
+      dto.notes,
+    );
+    void this.telegramBotService.notifyOrderStatusChanged(updated, 'APPROVED');
+    return updated;
   }
 
   @Post('orders/:id/reject')
   @ApiOperation({ summary: 'Cancelar pedido pendente e liberar cotas na grade' })
-  reject(
+  async reject(
     @Param('id') id: string,
     @CurrentUser() admin: AuthenticatedUser,
     @Body() dto: AdminOrderActionDto,
   ) {
-    return this.rejectOrderUseCase.execute(id, admin.id, dto.notes);
+    const updated = await this.rejectOrderUseCase.execute(
+      id,
+      admin.id,
+      dto.notes,
+    );
+    void this.telegramBotService.notifyOrderStatusChanged(updated, 'REJECTED');
+    return updated;
   }
 
   @Post('orders/expire-overdue')

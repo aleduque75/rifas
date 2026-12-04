@@ -14,6 +14,8 @@ export class PixSettingsMapper {
         expirationMinutes: raw.expirationMinutes,
         whatsappSupport: raw.whatsappSupport,
         paymentInstructions: raw.paymentInstructions,
+        telegramBotToken: raw.telegramBotToken,
+        telegramAdminChatId: raw.telegramAdminChatId,
         updatedAt: raw.updatedAt,
       },
       UniqueEntityId.create(raw.id),
@@ -29,10 +31,18 @@ export class PixSettingsMapper {
       expirationMinutes: entity.expirationMinutes,
       whatsappSupport: entity.whatsappSupport,
       paymentInstructions: entity.paymentInstructions,
+      telegramBotToken: entity.telegramBotToken,
+      telegramAdminChatId: entity.telegramAdminChatId,
     };
   }
 
-  public static toResponseDto(entity: PixSettings): PixSettingsResponseDto {
+  public static toResponseDto(
+    entity: PixSettings,
+    envFlags?: {
+      telegramTokenFromEnv?: boolean;
+      telegramChatIdFromEnv?: boolean;
+    },
+  ): PixSettingsResponseDto {
     return {
       pixKey: entity.pixKey.value,
       merchantName: entity.merchantName,
@@ -40,6 +50,10 @@ export class PixSettingsMapper {
       expirationMinutes: entity.expirationMinutes,
       whatsappSupport: entity.whatsappSupport,
       paymentInstructions: entity.paymentInstructions,
+      telegramBotToken: entity.telegramBotToken,
+      telegramAdminChatId: entity.telegramAdminChatId,
+      telegramTokenFromEnv: envFlags?.telegramTokenFromEnv,
+      telegramChatIdFromEnv: envFlags?.telegramChatIdFromEnv,
       updatedAt: entity.updatedAt.toISOString(),
     };
   }

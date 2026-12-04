@@ -47,6 +47,24 @@ export class UpdatePixSettingsDto {
   @IsString()
   @MaxLength(500)
   paymentInstructions?: string;
+
+  @ApiPropertyOptional({
+    description: 'Token HTTP do Bot do Telegram obtido no @BotFather',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  telegramBotToken?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Chat ID(s) do Telegram autorizados a receber alertas e aprovar PIX (separados por vírgula)',
+    example: '123456789',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  telegramAdminChatId?: string;
 }
 
 export interface PixSettingsResponseDto {
@@ -56,5 +74,9 @@ export interface PixSettingsResponseDto {
   expirationMinutes: number;
   whatsappSupport: string | null;
   paymentInstructions: string | null;
+  telegramBotToken: string | null;
+  telegramAdminChatId: string | null;
+  telegramTokenFromEnv?: boolean;
+  telegramChatIdFromEnv?: boolean;
   updatedAt: string;
 }

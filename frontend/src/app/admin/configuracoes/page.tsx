@@ -1,8 +1,8 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
-import { PixSettings } from '@/types';
+import { Bot, Eye, EyeOff, Save, Send } from 'lucide-react';
+import { PixSettings, TelegramTestResult } from '@/types';
 import { apiRequest } from '@/lib/api';
 
 export default function AdminSettingsPage() {
@@ -12,8 +12,14 @@ export default function AdminSettingsPage() {
   const [expirationMinutes, setExpirationMinutes] = useState('30');
   const [whatsappSupport, setWhatsappSupport] = useState('');
   const [paymentInstructions, setPaymentInstructions] = useState('');
+  const [telegramBotToken, setTelegramBotToken] = useState('');
+  const [telegramAdminChatId, setTelegramAdminChatId] = useState('');
+  const [telegramTokenFromEnv, setTelegramTokenFromEnv] = useState(false);
+  const [telegramChatIdFromEnv, setTelegramChatIdFromEnv] = useState(false);
+  const [showBotToken, setShowBotToken] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
   const [message, setMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -28,30 +34,43 @@ export default function AdminSettingsPage() {
         setExpirationMinutes(String(data.expirationMinutes));
         setWhatsappSupport(data.whatsappSupport || '');
         setPaymentInstructions(data.paymentInstructions || '');
+        setTelegramBotToken(data.telegramBotToken || '');
+        setTelegramAdminChatId(data.telegramAdminChatId || '');
+        setTelegramTokenFromEnv(Boolean(data.telegramTokenFromEnv));
+        setTelegramChatIdFromEnv(Boolean(data.telegramChatIdFromEnv));
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const persistSettings = async () => {
+    const updated = await apiRequest<PixSettings>('/admin/settings/pix', {
+      method: 'PUT',
+      auth: true,
+      body: {
+        pixKey,
+        merchantName,
+        merchantCity,
+        expirationMinutes: Number(expirationMinutes),
+        whatsappSupport: whatsappSupport.trim() || undefined,
+        paymentInstructions: paymentInstructions.trim() || undefined,
+        telegramBotToken: telegramBotToken.trim() || undefined,
+        telegramAdminChatId: telegramAdminChatId.trim() || undefined,
+      },
+    });
+    setTelegramTokenFromEnv(Boolean(updated.telegramTokenFromEnv));
+    setTelegramChatIdFromEnv(Boolean(updated.telegramChatIdFromEnv));
+    return updated;
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setMessage(null);
     try {
-      await apiRequest<PixSettings>('/admin/settings/pix', {
-        method: 'PUT',
-        auth: true,
-        body: {
-          pixKey,
-          merchantName,
-          merchantCity,
-          expirationMinutes: Number(expirationMinutes),
-          whatsappSupport: whatsappSupport.trim() || undefined,
-          paymentInstructions: paymentInstructions.trim() || undefined,
-        },
-      });
+      await persistSettings();
       setMessage({
         type: 'success',
-        text: 'Configurações PIX atualizadas! Todos os novos pedidos já usarão esta chave.',
+        text: 'Configurações PIX e Telegram atualizadas com sucesso!',
       });
     } catch (err) {
       setMessage({
@@ -60,6 +79,35 @@ export default function AdminSettingsPage() {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setTestingTelegram(true);
+    setMessage(null);
+    try {
+      await persistSettings();
+      const result = await apiRequest<TelegramTestResult>(
+        '/admin/telegram/test',
+        {
+          method: 'POST',
+          auth: true,
+        },
+      );
+      setMessage({
+        type: result.ok ? 'success' : 'error',
+        text: result.message,
+      });
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Erro ao testar conexão com o bot do Telegram.',
+      });
+    } finally {
+      setTestingTelegram(false);
     }
   };
 
@@ -213,6 +261,107 @@ export default function AdminSettingsPage() {
             onChange={(e) => setPaymentInstructions(e.target.value)}
             className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
           />
+        </div>
+
+        {/* Telegram Bot Integration */}
+        <div className="space-y-4 rounded-2xl border border-sky-200 bg-sky-50/60 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-white">
+                <Bot className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Bot do Telegram (Alertas &amp; Baixa PIX)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Receba alertas instantâneos de reservas e pagamentos e dê
+                  baixa no PIX com 1 clique pelo Telegram.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={testingTelegram || saving}
+              onClick={handleTestTelegram}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-white px-3.5 py-2 text-xs font-bold text-sky-700 shadow-sm transition hover:bg-sky-50 disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {testingTelegram ? 'Testando...' : 'Salvar e Testar Bot'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="telegram-bot-token"
+                className="block text-sm font-semibold text-slate-700"
+              >
+                Token do Bot (@BotFather)
+              </label>
+              <div className="relative mt-1.5">
+                <input
+                  id="telegram-bot-token"
+                  type={showBotToken ? 'text' : 'password'}
+                  value={telegramBotToken}
+                  onChange={(e) => setTelegramBotToken(e.target.value)}
+                  placeholder={
+                    telegramTokenFromEnv
+                      ? 'Já configurado via variável de ambiente (.env)'
+                      : '123456789:AA...'
+                  }
+                  autoComplete="off"
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-3.5 pr-10 font-mono text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowBotToken((v) => !v)}
+                  aria-label={
+                    showBotToken ? 'Ocultar token' : 'Mostrar token'
+                  }
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700"
+                >
+                  {showBotToken ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              {telegramTokenFromEnv && !telegramBotToken && (
+                <p className="mt-1 text-xs font-medium text-emerald-700">
+                  Usando TELEGRAM_BOT_TOKEN do servidor (.env).
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="telegram-chat-id"
+                className="block text-sm font-semibold text-slate-700"
+              >
+                Seu Chat ID no Telegram
+              </label>
+              <input
+                id="telegram-chat-id"
+                type="text"
+                value={telegramAdminChatId}
+                onChange={(e) => setTelegramAdminChatId(e.target.value)}
+                placeholder={
+                  telegramChatIdFromEnv
+                    ? 'Já configurado via variável de ambiente (.env)'
+                    : 'Ex: 123456789'
+                }
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm"
+              />
+              <p className="mt-1 text-xs text-slate-600">
+                Abra seu bot no Telegram, clique em <strong>Começar</strong> e
+                envie <code>/id</code> para ver seu número (aceita vários
+                separados por vírgula).
+              </p>
+            </div>
+          </div>
         </div>
 
         <div className="flex justify-end">

@@ -37,6 +37,10 @@ export class GetPixSettingsUseCase {
         this.configService.get<string>('PIX_WHATSAPP_SUPPORT') || null,
       paymentInstructions:
         'Faça o pagamento via PIX Copia e Cola ou QR Code e aguarde a aprovação do administrador. Em caso de dúvida, envie o comprovante no WhatsApp.',
+      telegramBotToken:
+        this.configService.get<string>('TELEGRAM_BOT_TOKEN') || null,
+      telegramAdminChatId:
+        this.configService.get<string>('TELEGRAM_ADMIN_CHAT_ID') || null,
     });
 
     return this.repository.save(fallback);

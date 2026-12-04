@@ -2,12 +2,23 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../auth/presentation/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../auth/presentation/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../../auth/infrastructure/strategies/jwt.strategy';
@@ -20,6 +31,7 @@ import { QuickCreateOrderUseCase } from '../../application/use-cases/quick-creat
 import { GetOrderByIdUseCase } from '../../application/use-cases/get-order-by-id.use-case';
 import { ListUserOrdersUseCase } from '../../application/use-cases/list-user-orders.use-case';
 import { LookupTicketsUseCase } from '../../application/use-cases/lookup-tickets.use-case';
+import { NotifyOrderPaymentUseCase } from '../../application/use-cases/notify-order-payment.use-case';
 
 @ApiTags('Pedidos & PIX')
 @Controller('orders')
@@ -30,6 +42,7 @@ export class OrdersController {
     private readonly getOrderByIdUseCase: GetOrderByIdUseCase,
     private readonly listUserOrdersUseCase: ListUserOrdersUseCase,
     private readonly lookupTicketsUseCase: LookupTicketsUseCase,
+    private readonly notifyOrderPaymentUseCase: NotifyOrderPaymentUseCase,
   ) {}
 
   @Post('quick')
@@ -80,5 +93,41 @@ export class OrdersController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.getOrderByIdUseCase.execute(id, user.id, user.role);
+  }
+
+  @Post(':id/notify-payment')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiOperation({
+    summary:
+      'Avisar o administrador (via Telegram) que o PIX foi pago, com comprovante opcional',
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  notifyPayment(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file?: Express.Multer.File,
+    @Body('note') note?: string,
+  ) {
+    const receiptFile = file
+      ? {
+          buffer: file.buffer,
+          mimetype: file.mimetype,
+          originalname: file.originalname,
+        }
+      : undefined;
+    return this.notifyOrderPaymentUseCase.execute(
+      id,
+      user.id,
+      user.role,
+      receiptFile,
+      typeof note === 'string' ? note : undefined,
+    );
   }
 }

@@ -22,6 +22,7 @@ import {
 } from '../dtos/create-order.dto';
 import { OrderResponseDto } from '../dtos/order-response.dto';
 import { OrderMapper } from '../../infrastructure/mappers/order.mapper';
+import { TelegramBotService } from '../../infrastructure/telegram/telegram-bot.service';
 
 @Injectable()
 export class CreateOrderUseCase {
@@ -33,6 +34,7 @@ export class CreateOrderUseCase {
     @Inject(PIX_GENERATOR)
     private readonly pixGenerator: IPixGenerator,
     private readonly getPixSettingsUseCase: GetPixSettingsUseCase,
+    private readonly telegramBotService: TelegramBotService,
   ) {}
 
   async execute(userId: string, dto: CreateOrderDto): Promise<OrderResponseDto> {
@@ -106,10 +108,14 @@ export class CreateOrderUseCase {
       expiresAt,
     });
 
-    return OrderMapper.toResponseDto(
+    const response = OrderMapper.toResponseDto(
       created,
       generatedPix.qrCodeDataUrl,
       pixSettings,
     );
+
+    void this.telegramBotService.notifyOrderCreated(response);
+
+    return response;
   }
 }

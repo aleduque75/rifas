@@ -26,6 +26,8 @@ export class PrismaPixSettingsRepository implements IPixSettingsRepository {
         expirationMinutes: data.expirationMinutes,
         whatsappSupport: data.whatsappSupport,
         paymentInstructions: data.paymentInstructions,
+        telegramBotToken: data.telegramBotToken,
+        telegramAdminChatId: data.telegramAdminChatId,
       },
       create: data,
     });

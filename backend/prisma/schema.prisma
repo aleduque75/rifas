@@ -144,6 +144,8 @@ model PixSettings {
   expirationMinutes   Int      @default(30) @map("expiration_minutes")
   whatsappSupport     String?  @map("whatsapp_support")
   paymentInstructions String?  @map("payment_instructions") @db.Text
+  telegramBotToken    String?  @map("telegram_bot_token")
+  telegramAdminChatId String?  @map("telegram_admin_chat_id")
   updatedAt           DateTime @updatedAt @map("updated_at")
 
   @@map("pix_settings")

@@ -26,6 +26,8 @@ export class UpdatePixSettingsUseCase {
       expirationMinutes: dto.expirationMinutes,
       whatsappSupport: dto.whatsappSupport ?? null,
       paymentInstructions: dto.paymentInstructions ?? null,
+      telegramBotToken: dto.telegramBotToken ?? null,
+      telegramAdminChatId: dto.telegramAdminChatId ?? null,
     });
 
     const saved = await this.repository.save(entity);

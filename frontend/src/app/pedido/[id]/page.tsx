@@ -8,11 +8,13 @@ import {
   Clock,
   Copy,
   MessageCircle,
+  Paperclip,
   RefreshCw,
+  Send,
   XCircle,
 } from 'lucide-react';
 import { Order } from '@/types';
-import { apiRequest } from '@/lib/api';
+import { apiPostFormData, apiRequest } from '@/lib/api';
 import { formatBRL, formatDateBR, ORDER_STATUS_META } from '@/lib/format';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -30,6 +32,12 @@ export default function OrderPaymentPage({
   const [copiedPayload, setCopiedPayload] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
   const [remainingText, setRemainingText] = useState<string>('');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [notifyingPayment, setNotifyingPayment] = useState(false);
+  const [paymentNotifiedMsg, setPaymentNotifiedMsg] = useState<string | null>(
+    null,
+  );
+  const [notifyError, setNotifyError] = useState<string | null>(null);
 
   const fetchOrder = useCallback(async () => {
     try {
@@ -92,6 +100,33 @@ export default function OrderPaymentPage({
       }
     } catch {
       // Fallback ignored if clipboard blocked
+    }
+  };
+
+  const handleNotifyPayment = async () => {
+    if (!order) return;
+    setNotifyingPayment(true);
+    setNotifyError(null);
+    try {
+      const formData = new FormData();
+      if (receiptFile) {
+        formData.append('file', receiptFile);
+      }
+      const res = await apiPostFormData<{ notified: boolean; message: string }>(
+        `/orders/${order.id}/notify-payment`,
+        formData,
+      );
+      setPaymentNotifiedMsg(res.message);
+      setReceiptFile(null);
+      await fetchOrder();
+    } catch (err) {
+      setNotifyError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao enviar aviso de pagamento.',
+      );
+    } finally {
+      setNotifyingPayment(false);
     }
   };
 
@@ -311,6 +346,73 @@ export default function OrderPaymentPage({
                       {order.paymentMeta.paymentInstructions}
                     </p>
                   )}
+
+                  {/* Notify Admin ("Já fiz o PIX") */}
+                  <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+                      Já realizou o pagamento?
+                    </p>
+
+                    {paymentNotifiedMsg ? (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-white p-3 text-xs font-medium text-emerald-900"
+                      >
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                        <span>{paymentNotifiedMsg}</span>
+                      </div>
+                    ) : (
+                      <>
+                        {notifyError && (
+                          <p
+                            role="alert"
+                            className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+                          >
+                            {notifyError}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+                            <Paperclip className="h-3.5 w-3.5" />
+                            {receiptFile
+                              ? receiptFile.name
+                              : 'Anexar comprovante (opcional)'}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,application/pdf"
+                              onChange={(e) =>
+                                setReceiptFile(e.target.files?.[0] ?? null)
+                              }
+                              className="sr-only"
+                            />
+                          </label>
+                          {receiptFile && (
+                            <button
+                              type="button"
+                              onClick={() => setReceiptFile(null)}
+                              className="text-xs font-semibold text-rose-600 hover:underline"
+                            >
+                              Remover
+                            </button>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={notifyingPayment}
+                          onClick={handleNotifyPayment}
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <Send className="h-4 w-4" />
+                          {notifyingPayment
+                            ? 'Enviando aviso...'
+                            : 'Já fiz o PIX! Avisar para aprovação'}
+                        </button>
+                      </>
+                    )}
+                  </div>
 
                   {whatsappClean && (
                     <a

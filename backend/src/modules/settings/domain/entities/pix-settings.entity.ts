@@ -10,6 +10,8 @@ export interface PixSettingsProps {
   expirationMinutes: number;
   whatsappSupport: string | null;
   paymentInstructions: string | null;
+  telegramBotToken: string | null;
+  telegramAdminChatId: string | null;
   updatedAt: Date;
 }
 
@@ -26,6 +28,8 @@ export class PixSettings extends Entity<PixSettingsProps> {
       expirationMinutes?: number;
       whatsappSupport?: string | null;
       paymentInstructions?: string | null;
+      telegramBotToken?: string | null;
+      telegramAdminChatId?: string | null;
       updatedAt?: Date;
     },
     id?: UniqueEntityId,
@@ -63,6 +67,8 @@ export class PixSettings extends Entity<PixSettingsProps> {
         expirationMinutes,
         whatsappSupport: params.whatsappSupport?.trim() || null,
         paymentInstructions: params.paymentInstructions?.trim() || null,
+        telegramBotToken: params.telegramBotToken?.trim() || null,
+        telegramAdminChatId: params.telegramAdminChatId?.trim() || null,
         updatedAt: params.updatedAt ?? new Date(),
       },
       id ?? UniqueEntityId.create('default'),
@@ -91,6 +97,14 @@ export class PixSettings extends Entity<PixSettingsProps> {
 
   public get paymentInstructions(): string | null {
     return this.props.paymentInstructions;
+  }
+
+  public get telegramBotToken(): string | null {
+    return this.props.telegramBotToken;
+  }
+
+  public get telegramAdminChatId(): string | null {
+    return this.props.telegramAdminChatId;
   }
 
   public get updatedAt(): Date {

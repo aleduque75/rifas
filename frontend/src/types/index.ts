@@ -149,5 +149,16 @@ export interface PixSettings {
   expirationMinutes: number;
   whatsappSupport: string | null;
   paymentInstructions: string | null;
+  telegramBotToken: string | null;
+  telegramAdminChatId: string | null;
+  telegramTokenFromEnv?: boolean;
+  telegramChatIdFromEnv?: boolean;
   updatedAt: string;
+}
+
+export interface TelegramTestResult {
+  ok: boolean;
+  botUsername?: string;
+  sentTo: string[];
+  message: string;
 }
