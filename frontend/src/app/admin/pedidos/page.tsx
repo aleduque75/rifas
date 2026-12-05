@@ -1,9 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, MessageCircle, Search, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  MessageCircle,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
 import { Order, OrderStatus } from '@/types';
-import { apiRequest } from '@/lib/api';
+import { ApiError, apiRequest } from '@/lib/api';
 import { formatBRL, formatDateBR, ORDER_STATUS_META } from '@/lib/format';
 import { ModalDialog } from '@/components/ui/ModalDialog';
 
@@ -45,8 +53,13 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(true);
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [actionType, setActionType] = useState<'APPROVE' | 'REJECT' | null>(null);
+  const [actionType, setActionType] = useState<
+    'APPROVE' | 'REACTIVATE' | 'REJECT' | null
+  >(null);
   const [notes, setNotes] = useState('');
+  const [replaceUnavailable, setReplaceUnavailable] = useState(false);
+  const [hasTicketConflict, setHasTicketConflict] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [feedback, setFeedback] = useState<{
     text: string;
@@ -74,50 +87,86 @@ export default function AdminOrdersPage() {
     loadOrders();
   }, [loadOrders]);
 
-  const openActionModal = (order: Order, type: 'APPROVE' | 'REJECT') => {
+  const openActionModal = (
+    order: Order,
+    type: 'APPROVE' | 'REACTIVATE' | 'REJECT',
+  ) => {
     setSelectedOrder(order);
     setActionType(type);
     setNotes('');
+    setReplaceUnavailable(false);
+    setHasTicketConflict(false);
+    setModalError(null);
   };
 
   const closeModal = () => {
     setSelectedOrder(null);
     setActionType(null);
     setNotes('');
+    setReplaceUnavailable(false);
+    setHasTicketConflict(false);
+    setModalError(null);
   };
 
   const confirmAction = async () => {
     if (!selectedOrder || !actionType) return;
     setProcessing(true);
     setFeedback(null);
+    setModalError(null);
     try {
-      const endpoint =
-        actionType === 'APPROVE'
-          ? `/admin/orders/${selectedOrder.id}/approve`
-          : `/admin/orders/${selectedOrder.id}/reject`;
+      const isApprove =
+        actionType === 'APPROVE' || actionType === 'REACTIVATE';
+      const endpoint = isApprove
+        ? `/admin/orders/${selectedOrder.id}/approve`
+        : `/admin/orders/${selectedOrder.id}/reject`;
 
-      await apiRequest(endpoint, {
+      const updated = await apiRequest<Order>(endpoint, {
         method: 'POST',
         auth: true,
-        body: { notes: notes.trim() || undefined },
+        body: {
+          notes: notes.trim() || undefined,
+          ...(isApprove && replaceUnavailable
+            ? { replaceUnavailableTickets: true }
+            : {}),
+        },
       });
 
-      setFeedback(
-        actionType === 'APPROVE'
-          ? {
-              text: `Pedido ${selectedOrder.code} aprovado com sucesso!`,
-              whatsappUrl: buildBuyerWhatsAppUrl(selectedOrder, 'APPROVED'),
-            }
-          : {
-              text: `Pedido ${selectedOrder.code} cancelado e cotas liberadas.`,
-            },
-      );
+      if (isApprove) {
+        let text = `Pedido ${updated.code} aprovado com sucesso!`;
+        if (updated.replacedTickets && updated.replacedTickets.length > 0) {
+          const pairs = updated.replacedTickets
+            .map((p) => `#${p.originalFormatted}→#${p.replacementFormatted}`)
+            .join(', ');
+          text = `Pedido ${updated.code} reativado e aprovado! Cotas substituídas: ${pairs}.`;
+        } else if (updated.wasReactivated) {
+          text = `Pedido ${updated.code} reativado com as mesmas cotas originais e aprovado com sucesso!`;
+        }
+
+        setFeedback({
+          text,
+          whatsappUrl: buildBuyerWhatsAppUrl(updated, 'APPROVED'),
+        });
+      } else {
+        setFeedback({
+          text: `Pedido ${selectedOrder.code} cancelado e cotas liberadas.`,
+        });
+      }
+
       closeModal();
       await loadOrders();
     } catch (err) {
-      setFeedback({
-        text: err instanceof Error ? err.message : 'Erro ao processar pedido.',
-      });
+      if (
+        err instanceof ApiError &&
+        err.code === 'EXPIRED_ORDER_TICKETS_CONFLICT'
+      ) {
+        setHasTicketConflict(true);
+        setReplaceUnavailable(true);
+        setModalError(err.message);
+      } else {
+        setModalError(
+          err instanceof Error ? err.message : 'Erro ao processar pedido.',
+        );
+      }
     } finally {
       setProcessing(false);
     }
@@ -223,6 +272,21 @@ export default function AdminOrdersPage() {
                       >
                         {statusMeta.label}
                       </span>
+                      {order.status === 'PENDING' &&
+                        order.paymentNotifiedAt && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-800">
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            PIX informado ({formatDateBR(order.paymentNotifiedAt)}) • não expira
+                          </span>
+                        )}
+                      {order.status === 'EXPIRED' &&
+                        order.paymentNotifiedAt && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            Cliente informou PIX em{' '}
+                            {formatDateBR(order.paymentNotifiedAt)}
+                          </span>
+                        )}
                       <span className="text-xs text-slate-400">
                         {formatDateBR(order.createdAt)}
                       </span>
@@ -283,6 +347,31 @@ export default function AdminOrdersPage() {
                       </div>
                     )}
 
+                    {(order.status === 'EXPIRED' ||
+                      order.status === 'CANCELLED') && (
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openActionModal(order, 'REACTIVATE')}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                          Reativar e Aprovar PIX
+                        </button>
+                        {buildBuyerWhatsAppUrl(order, 'PENDING') && (
+                          <a
+                            href={buildBuyerWhatsAppUrl(order, 'PENDING')!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-xs font-bold text-green-700 transition hover:bg-green-100"
+                          >
+                            <MessageCircle className="h-4 w-4" />
+                            WhatsApp
+                          </a>
+                        )}
+                      </div>
+                    )}
+
                     {order.status === 'PAID' &&
                       buildBuyerWhatsAppUrl(order, 'APPROVED') && (
                         <a
@@ -321,7 +410,9 @@ export default function AdminOrdersPage() {
         title={
           actionType === 'APPROVE'
             ? `Aprovar PIX — ${selectedOrder?.code}`
-            : `Cancelar Pedido — ${selectedOrder?.code}`
+            : actionType === 'REACTIVATE'
+              ? `Reativar e Aprovar PIX — ${selectedOrder?.code}`
+              : `Cancelar Pedido — ${selectedOrder?.code}`
         }
       >
         {selectedOrder && (
@@ -335,6 +426,21 @@ export default function AdminOrdersPage() {
                   {selectedOrder.quantity} cotas serão marcadas como{' '}
                   <strong>PAGAS</strong>.
                 </>
+              ) : actionType === 'REACTIVATE' ? (
+                <>
+                  Este pedido está{' '}
+                  <strong>
+                    {selectedOrder.status === 'EXPIRED'
+                      ? 'EXPIRADO'
+                      : 'CANCELADO'}
+                  </strong>
+                  . Ao confirmar o recebimento de{' '}
+                  <strong>{formatBRL(selectedOrder.totalAmountReais)}</strong>{' '}
+                  via PIX de <strong>{selectedOrder.buyer.name}</strong>, o
+                  sistema vai tentar recuperar as mesmas{' '}
+                  {selectedOrder.quantity} cotas originais e marcá-las como{' '}
+                  <strong>PAGAS</strong>.
+                </>
               ) : (
                 <>
                   Tem certeza que deseja cancelar o pedido de{' '}
@@ -344,6 +450,41 @@ export default function AdminOrdersPage() {
                 </>
               )}
             </p>
+
+            {modalError && (
+              <div
+                role="alert"
+                className={`rounded-xl border px-3.5 py-3 text-xs font-medium ${
+                  hasTicketConflict
+                    ? 'border-amber-300 bg-amber-50 text-amber-950'
+                    : 'border-rose-200 bg-rose-50 text-rose-800'
+                }`}
+              >
+                {modalError}
+              </div>
+            )}
+
+            {(actionType === 'REACTIVATE' || hasTicketConflict) && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={replaceUnavailable}
+                  onChange={(e) => setReplaceUnavailable(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>
+                  <strong>
+                    Substituir automaticamente cotas já ocupadas por novos
+                    números livres
+                  </strong>
+                  <span className="mt-0.5 block text-slate-500">
+                    Mantém todas as cotas originais que ainda estiverem livres e
+                    sorteia substituições apenas para as que já foram pegas por
+                    outra pessoa.
+                  </span>
+                </span>
+              </label>
+            )}
 
             <div>
               <label
@@ -358,9 +499,9 @@ export default function AdminOrdersPage() {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={
-                  actionType === 'APPROVE'
-                    ? 'Ex: Conferido no extrato Nubank'
-                    : 'Ex: Comprovante não enviado no prazo'
+                  actionType === 'REJECT'
+                    ? 'Ex: Comprovante não enviado no prazo'
+                    : 'Ex: Conferido no extrato Nubank'
                 }
                 className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
               />
@@ -379,16 +520,20 @@ export default function AdminOrdersPage() {
                 disabled={processing}
                 onClick={confirmAction}
                 className={`rounded-xl px-5 py-2 text-sm font-bold text-white disabled:opacity-50 ${
-                  actionType === 'APPROVE'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-rose-600 hover:bg-rose-700'
+                  actionType === 'REJECT'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
                 {processing
                   ? 'Processando...'
-                  : actionType === 'APPROVE'
-                    ? 'Confirmar Aprovação'
-                    : 'Confirmar Cancelamento'}
+                  : actionType === 'REJECT'
+                    ? 'Confirmar Cancelamento'
+                    : hasTicketConflict && replaceUnavailable
+                      ? 'Substituir Cotas e Aprovar'
+                      : actionType === 'REACTIVATE'
+                        ? 'Reativar e Aprovar PIX'
+                        : 'Confirmar Aprovação'}
               </button>
             </div>
           </div>

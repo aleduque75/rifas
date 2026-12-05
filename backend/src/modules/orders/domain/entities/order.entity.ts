@@ -17,6 +17,7 @@ export interface OrderProps {
   pixKeyUsed: string;
   pixTxId: string;
   expiresAt: Date;
+  paymentNotifiedAt: Date | null;
   paidAt: Date | null;
   approvedById: string | null;
   adminNotes: string | null;
@@ -41,6 +42,7 @@ export class Order extends Entity<OrderProps> {
       pixKeyUsed: string;
       pixTxId: string;
       expiresAt: Date;
+      paymentNotifiedAt?: Date | null;
       paidAt?: Date | null;
       approvedById?: string | null;
       adminNotes?: string | null;
@@ -72,6 +74,7 @@ export class Order extends Entity<OrderProps> {
         pixKeyUsed: params.pixKeyUsed,
         pixTxId: params.pixTxId,
         expiresAt: params.expiresAt,
+        paymentNotifiedAt: params.paymentNotifiedAt ?? null,
         paidAt: params.paidAt ?? null,
         approvedById: params.approvedById ?? null,
         adminNotes: params.adminNotes ?? null,
@@ -83,9 +86,15 @@ export class Order extends Entity<OrderProps> {
   }
 
   public approve(adminId: string, notes?: string): void {
+    if (this.props.status === OrderStatus.PAID) {
+      throw new ValidationError(
+        'Este pedido já foi aprovado anteriormente.',
+        'ORDER_ALREADY_PAID',
+      );
+    }
     if (this.props.status !== OrderStatus.PENDING) {
       throw new ValidationError(
-        `Apenas pedidos PENDENTES podem ser aprovados. Status atual: ${this.props.status}.`,
+        `Apenas pedidos PENDENTES podem ser aprovados diretamente. Status atual: ${this.props.status}.`,
         'ORDER_NOT_PENDING',
       );
     }
@@ -94,6 +103,56 @@ export class Order extends Entity<OrderProps> {
     this.props.paidAt = now;
     this.props.approvedById = adminId;
     this.props.adminNotes = notes?.trim() || null;
+    this.props.updatedAt = now;
+  }
+
+  public reactivateAndApprove(
+    adminId: string,
+    finalTicketNumbers: number[],
+    notes?: string,
+  ): void {
+    if (this.props.status === OrderStatus.PAID) {
+      throw new ValidationError(
+        'Este pedido já foi aprovado anteriormente.',
+        'ORDER_ALREADY_PAID',
+      );
+    }
+    if (
+      this.props.status !== OrderStatus.EXPIRED &&
+      this.props.status !== OrderStatus.CANCELLED
+    ) {
+      throw new ValidationError(
+        `Apenas pedidos EXPIRADOS ou CANCELADOS podem ser reativados. Status atual: ${this.props.status}.`,
+        'ORDER_NOT_REACTIVABLE',
+      );
+    }
+    if (finalTicketNumbers.length !== this.props.quantity) {
+      throw new ValidationError(
+        `A quantidade de cotas reativadas (${finalTicketNumbers.length}) deve corresponder à quantidade do pedido (${this.props.quantity}).`,
+        'INVALID_TICKET_COUNT',
+      );
+    }
+
+    const now = new Date();
+    this.props.ticketNumbers = [...finalTicketNumbers].sort((a, b) => a - b);
+    this.props.status = OrderStatus.PAID;
+    this.props.paidAt = now;
+    this.props.approvedById = adminId;
+    this.props.adminNotes = notes?.trim() || null;
+    this.props.updatedAt = now;
+  }
+
+  public markPaymentNotified(now = new Date()): void {
+    if (this.props.status === OrderStatus.PAID) {
+      return;
+    }
+    if (this.props.status === OrderStatus.CANCELLED) {
+      throw new ValidationError(
+        'Este pedido foi cancelado pelo administrador.',
+        'ORDER_CANCELLED',
+      );
+    }
+    this.props.paymentNotifiedAt = now;
     this.props.updatedAt = now;
   }
 
@@ -111,7 +170,10 @@ export class Order extends Entity<OrderProps> {
   }
 
   public markExpired(): void {
-    if (this.props.status !== OrderStatus.PENDING) {
+    if (
+      this.props.status !== OrderStatus.PENDING ||
+      this.props.paymentNotifiedAt !== null
+    ) {
       return;
     }
     this.props.status = OrderStatus.EXPIRED;
@@ -119,7 +181,11 @@ export class Order extends Entity<OrderProps> {
   }
 
   public isExpired(now = new Date()): boolean {
-    return this.props.status === OrderStatus.PENDING && now > this.props.expiresAt;
+    return (
+      this.props.status === OrderStatus.PENDING &&
+      this.props.paymentNotifiedAt === null &&
+      now > this.props.expiresAt
+    );
   }
 
   public get code(): OrderCode {
@@ -164,6 +230,10 @@ export class Order extends Entity<OrderProps> {
 
   public get expiresAt(): Date {
     return this.props.expiresAt;
+  }
+
+  public get paymentNotifiedAt(): Date | null {
+    return this.props.paymentNotifiedAt;
   }
 
   public get paidAt(): Date | null {

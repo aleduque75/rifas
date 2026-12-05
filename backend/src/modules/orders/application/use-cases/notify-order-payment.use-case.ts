@@ -29,6 +29,8 @@ const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 export interface NotifyOrderPaymentResult {
   notified: boolean;
   message: string;
+  orderStatus: OrderStatus;
+  paymentNotifiedAt: string | null;
 }
 
 @Injectable()
@@ -65,13 +67,17 @@ export class NotifyOrderPaymentUseCase {
       return {
         notified: true,
         message: 'Este pedido já foi aprovado e suas cotas estão confirmadas!',
+        orderStatus: found.order.status,
+        paymentNotifiedAt: found.order.paymentNotifiedAt
+          ? found.order.paymentNotifiedAt.toISOString()
+          : null,
       };
     }
 
-    if (found.order.status !== OrderStatus.PENDING) {
+    if (found.order.status === OrderStatus.CANCELLED) {
       throw new ValidationError(
-        'Este pedido não está mais pendente de pagamento.',
-        'ORDER_NOT_PENDING',
+        'Este pedido foi cancelado pelo administrador.',
+        'ORDER_CANCELLED',
       );
     }
 
@@ -90,18 +96,32 @@ export class NotifyOrderPaymentUseCase {
       }
     }
 
-    const orderDto = OrderMapper.toResponseDto(found, '');
+    found.order.markPaymentNotified();
+    const updated = await this.orderRepository.markPaymentNotified(found.order);
+
+    const orderDto = OrderMapper.toResponseDto(updated, '');
     const notified = await this.telegramBotService.notifyPaymentClaimed(
       orderDto,
       receiptFile,
       note,
     );
 
+    const isExpired = updated.order.status === OrderStatus.EXPIRED;
+    const message = isExpired
+      ? notified
+        ? 'Aviso enviado ao administrador! Como o prazo da reserva já havia expirado, o administrador vai conferir seu PIX e reativar suas cotas.'
+        : 'Aviso registrado! Como o prazo da reserva já havia expirado, envie também o comprovante pelo WhatsApp para o administrador reativar suas cotas.'
+      : notified
+        ? 'Aviso enviado ao administrador! Sua reserva foi protegida contra expiração automática enquanto o PIX é conferido.'
+        : 'Aviso registrado! Sua reserva foi protegida contra expiração automática. Aguarde a conferência do administrador ou envie o comprovante pelo WhatsApp.';
+
     return {
       notified,
-      message: notified
-        ? 'Aviso enviado ao administrador! Assim que o PIX for conferido, suas cotas serão confirmadas automaticamente.'
-        : 'Aviso registrado! Aguarde a conferência do administrador ou envie o comprovante pelo WhatsApp.',
+      message,
+      orderStatus: updated.order.status,
+      paymentNotifiedAt: updated.order.paymentNotifiedAt
+        ? updated.order.paymentNotifiedAt.toISOString()
+        : null,
     };
   }
 }

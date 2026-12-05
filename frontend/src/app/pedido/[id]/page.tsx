@@ -11,6 +11,7 @@ import {
   Paperclip,
   RefreshCw,
   Send,
+  ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import { Order } from '@/types';
@@ -61,16 +62,22 @@ export default function OrderPaymentPage({
     }
   }, [authLoading, user, fetchOrder]);
 
-  // Poll every 15s while order is PENDING
+  // Poll every 15s while order is PENDING or awaiting expired-order reactivation
   useEffect(() => {
-    if (!order || order.status !== 'PENDING') return;
+    if (
+      !order ||
+      (order.status !== 'PENDING' &&
+        !(order.status === 'EXPIRED' && order.paymentNotifiedAt))
+    ) {
+      return;
+    }
     const interval = setInterval(fetchOrder, 15000);
     return () => clearInterval(interval);
   }, [order, fetchOrder]);
 
-  // Live countdown timer
+  // Live countdown timer (paused once buyer notifies payment)
   useEffect(() => {
-    if (!order || order.status !== 'PENDING') return;
+    if (!order || order.status !== 'PENDING' || order.paymentNotifiedAt) return;
     const updateTimer = () => {
       const diffMs = new Date(order.expiresAt).getTime() - Date.now();
       if (diffMs <= 0) {
@@ -226,38 +233,164 @@ export default function OrderPaymentPage({
 
           {/* Cancelled / Expired banner */}
           {(order.status === 'CANCELLED' || order.status === 'EXPIRED') && (
-            <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
-              <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-rose-600" />
-              <div>
-                <p className="font-bold">Reserva encerrada</p>
-                <p className="mt-0.5 text-sm">
-                  As cotas deste pedido foram liberadas novamente na grade. Você
-                  pode fazer uma nova reserva na página da rifa.
-                </p>
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
+                <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-rose-600" />
+                <div>
+                  <p className="font-bold">Reserva encerrada</p>
+                  <p className="mt-0.5 text-sm">
+                    As cotas deste pedido foram liberadas novamente na grade.
+                    {order.status === 'EXPIRED'
+                      ? ' Caso você ainda não tenha pago, basta fazer uma nova reserva na página da rifa.'
+                      : ' Você pode fazer uma nova reserva na página da rifa.'}
+                  </p>
+                </div>
               </div>
+
+              {order.status === 'EXPIRED' && (
+                <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-bold text-amber-950">
+                      Já fez o PIX antes de expirar?
+                    </p>
+                    <button
+                      type="button"
+                      onClick={fetchOrder}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-100"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Verificar status
+                    </button>
+                  </div>
+                  <p className="text-xs leading-relaxed text-amber-900">
+                    Não se preocupe! Se você já realizou a transferência PIX de{' '}
+                    <strong>{formatBRL(order.totalAmountReais)}</strong>, avise
+                    o administrador abaixo para que ele confira seu pagamento e
+                    reative suas cotas.
+                  </p>
+
+                  {paymentNotifiedMsg || order.paymentNotifiedAt ? (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-white p-3 text-xs font-medium text-emerald-900"
+                    >
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>
+                        {paymentNotifiedMsg ||
+                          `Aviso de pagamento registrado em ${formatDateBR(
+                            order.paymentNotifiedAt,
+                          )}. O administrador está conferindo seu PIX para reativar suas cotas.`}
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      {notifyError && (
+                        <p
+                          role="alert"
+                          className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+                        >
+                          {notifyError}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50">
+                          <Paperclip className="h-3.5 w-3.5" />
+                          {receiptFile
+                            ? receiptFile.name
+                            : 'Anexar comprovante (opcional)'}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            onChange={(e) =>
+                              setReceiptFile(e.target.files?.[0] ?? null)
+                            }
+                            className="sr-only"
+                          />
+                        </label>
+                        {receiptFile && (
+                          <button
+                            type="button"
+                            onClick={() => setReceiptFile(null)}
+                            className="text-xs font-semibold text-rose-600 hover:underline"
+                          >
+                            Remover
+                          </button>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={notifyingPayment}
+                        onClick={handleNotifyPayment}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-amber-700 disabled:opacity-50"
+                      >
+                        <Send className="h-4 w-4" />
+                        {notifyingPayment
+                          ? 'Enviando aviso...'
+                          : 'Já paguei o PIX! Pedir reativação'}
+                      </button>
+                    </>
+                  )}
+
+                  {whatsappClean && (
+                    <a
+                      href={`https://wa.me/${whatsappClean}?text=${whatsappMessage}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-green-700"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Enviar Comprovante no WhatsApp
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
           {/* Pending PIX QR Code & Copia e Cola */}
           {order.status === 'PENDING' && (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-                <div className="flex items-center gap-2 font-semibold">
-                  <Clock className="h-4 w-4 text-amber-600" />
-                  <span>Reserva válida por:</span>
-                  <span className="font-mono text-base font-black text-amber-800">
-                    {remainingText}
-                  </span>
+              {order.paymentNotifiedAt ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <ShieldCheck className="h-5 w-5 shrink-0 text-sky-600" />
+                    <span>
+                      PIX informado em {formatDateBR(order.paymentNotifiedAt)} —
+                      reserva protegida contra expiração automática aguardando
+                      conferência.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchOrder}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-100"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Verificar aprovação
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={fetchOrder}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-100"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Verificar aprovação
-                </button>
-              </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <Clock className="h-4 w-4 text-amber-600" />
+                    <span>Reserva válida por:</span>
+                    <span className="font-mono text-base font-black text-amber-800">
+                      {remainingText}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchOrder}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-100"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Verificar aprovação
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-5 md:col-span-5">
@@ -353,14 +486,19 @@ export default function OrderPaymentPage({
                       Já realizou o pagamento?
                     </p>
 
-                    {paymentNotifiedMsg ? (
+                    {paymentNotifiedMsg || order.paymentNotifiedAt ? (
                       <div
                         role="status"
                         aria-live="polite"
                         className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-white p-3 text-xs font-medium text-emerald-900"
                       >
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <span>{paymentNotifiedMsg}</span>
+                        <span>
+                          {paymentNotifiedMsg ||
+                            `Aviso enviado em ${formatDateBR(
+                              order.paymentNotifiedAt,
+                            )}! Sua reserva está protegida contra expiração automática enquanto o administrador confere o PIX.`}
+                        </span>
                       </div>
                     ) : (
                       <>

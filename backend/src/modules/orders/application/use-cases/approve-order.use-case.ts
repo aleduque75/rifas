@@ -1,11 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { NotFoundError } from '../../../../shared/domain/domain-error';
 import {
   IOrderRepository,
   ORDER_REPOSITORY,
 } from '../../domain/repositories/order.repository.interface';
 import { OrderResponseDto } from '../dtos/order-response.dto';
 import { OrderMapper } from '../../infrastructure/mappers/order.mapper';
+
+export interface ApproveOrderOptions {
+  replaceUnavailableTickets?: boolean;
+}
 
 @Injectable()
 export class ApproveOrderUseCase {
@@ -18,14 +21,29 @@ export class ApproveOrderUseCase {
     orderId: string,
     adminId: string,
     notes?: string,
+    options?: ApproveOrderOptions,
   ): Promise<OrderResponseDto> {
-    const found = await this.orderRepository.findById(orderId);
-    if (!found) {
-      throw new NotFoundError('Pedido não encontrado.', 'ORDER_NOT_FOUND');
+    const result = await this.orderRepository.reactivateAndApproveOrder({
+      orderId,
+      adminId,
+      notes,
+      replaceUnavailableTickets: Boolean(options?.replaceUnavailableTickets),
+    });
+
+    const dto = OrderMapper.toResponseDto(result.order, '');
+    dto.wasReactivated = result.wasReactivated;
+
+    if (result.replacedTickets.length > 0) {
+      dto.replacedTickets = result.replacedTickets.map((pair) => {
+        const [originalFormatted, replacementFormatted] =
+          OrderMapper.formatTicketNumbers(
+            [pair.original, pair.replacement],
+            result.order.raffle.totalTickets,
+          );
+        return { originalFormatted, replacementFormatted };
+      });
     }
 
-    found.order.approve(adminId, notes);
-    const updated = await this.orderRepository.approveOrder(found.order);
-    return OrderMapper.toResponseDto(updated, '');
+    return dto;
   }
 }

@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../../../../infrastructure/database/prisma.service';
 import {
   ConflictError,
+  NotFoundError,
   ValidationError,
 } from '../../../../shared/domain/domain-error';
 import {
@@ -16,6 +17,9 @@ import {
   CreateTransactionalOrderParams,
   IOrderRepository,
   OrderWithDetails,
+  ReactivateApproveOrderParams,
+  ReactivateApproveOrderResult,
+  ReplacedTicketPair,
 } from '../../domain/repositories/order.repository.interface';
 import { Order } from '../../domain/entities/order.entity';
 import { OrderStatus } from '../../domain/enums/order-status.enum';
@@ -29,6 +33,7 @@ const ORDER_INCLUDE = {
       slug: true,
       totalTickets: true,
       imageUrl: true,
+      status: true,
     },
   },
   user: {
@@ -51,12 +56,13 @@ export class PrismaOrderRepository implements IOrderRepository {
     try {
       const created = await this.prisma.$transaction(
         async (tx) => {
-          // 1. Release expired pending orders for this raffle before checking availability
+          // 1. Release expired pending orders (that haven't notified payment) for this raffle before checking availability
           const now = new Date();
           const expiredOrders = await tx.order.findMany({
             where: {
               raffleId: params.raffleId,
               status: PrismaOrderStatus.PENDING,
+              paymentNotifiedAt: null,
               expiresAt: { lt: now },
             },
             select: { id: true },
@@ -279,6 +285,257 @@ export class PrismaOrderRepository implements IOrderRepository {
     return OrderMapper.toDetails(updated);
   }
 
+  async reactivateAndApproveOrder(
+    params: ReactivateApproveOrderParams,
+  ): Promise<ReactivateApproveOrderResult> {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const current = await tx.order.findUnique({
+            where: { id: params.orderId },
+            include: ORDER_INCLUDE,
+          });
+
+          if (!current) {
+            throw new NotFoundError('Pedido não encontrado.', 'ORDER_NOT_FOUND');
+          }
+
+          const domainOrder = OrderMapper.toDomain(current);
+
+          if (current.status === PrismaOrderStatus.PAID) {
+            throw new ValidationError(
+              'Este pedido já foi aprovado anteriormente.',
+              'ORDER_ALREADY_PAID',
+            );
+          }
+
+          // Standard approval flow for PENDING orders
+          if (current.status === PrismaOrderStatus.PENDING) {
+            domainOrder.approve(params.adminId, params.notes);
+
+            await tx.raffleTicket.updateMany({
+              where: { orderId: current.id },
+              data: { status: PrismaTicketStatus.PAID },
+            });
+
+            const updated = await tx.order.update({
+              where: { id: current.id },
+              data: {
+                status: PrismaOrderStatus.PAID,
+                paidAt: domainOrder.paidAt,
+                approvedById: domainOrder.approvedById,
+                adminNotes: domainOrder.adminNotes,
+              },
+              include: ORDER_INCLUDE,
+            });
+
+            return {
+              order: OrderMapper.toDetails(updated),
+              wasReactivated: false,
+              replacedTickets: [],
+            };
+          }
+
+          // Reactivation flow for EXPIRED or CANCELLED orders
+          if (
+            current.raffle.status === PrismaRaffleStatus.FINISHED ||
+            current.raffle.status === PrismaRaffleStatus.CANCELLED
+          ) {
+            throw new ValidationError(
+              'Não é possível reativar um pedido de uma rifa já encerrada ou cancelada.',
+              'RAFFLE_CLOSED',
+            );
+          }
+
+          // Release any overdue unnotified pending orders on this raffle first
+          const now = new Date();
+          const overdueOthers = await tx.order.findMany({
+            where: {
+              raffleId: current.raffleId,
+              status: PrismaOrderStatus.PENDING,
+              paymentNotifiedAt: null,
+              expiresAt: { lt: now },
+            },
+            select: { id: true },
+          });
+
+          if (overdueOthers.length > 0) {
+            const overdueIds = overdueOthers.map((o) => o.id);
+            await tx.raffleTicket.deleteMany({
+              where: { orderId: { in: overdueIds } },
+            });
+            await tx.order.updateMany({
+              where: { id: { in: overdueIds } },
+              data: { status: PrismaOrderStatus.EXPIRED },
+            });
+          }
+
+          // Remove any leftover ticket rows linked to this order (defensive)
+          await tx.raffleTicket.deleteMany({
+            where: { orderId: current.id },
+          });
+
+          const occupiedRows = await tx.raffleTicket.findMany({
+            where: { raffleId: current.raffleId },
+            select: { number: true },
+          });
+          const occupiedSet = new Set(occupiedRows.map((r) => r.number));
+
+          const keptNumbers: number[] = [];
+          const conflictNumbers: number[] = [];
+
+          for (const num of current.ticketNumbers) {
+            if (occupiedSet.has(num)) {
+              conflictNumbers.push(num);
+            } else {
+              keptNumbers.push(num);
+            }
+          }
+
+          if (conflictNumbers.length > 0 && !params.replaceUnavailableTickets) {
+            const formattedConflicts = OrderMapper.formatTicketNumbers(
+              conflictNumbers,
+              current.raffle.totalTickets,
+            )
+              .map((n) => `#${n}`)
+              .join(', ');
+
+            throw new ConflictError(
+              `Não foi possível manter todas as cotas originais porque ${formattedConflicts} já ${
+                conflictNumbers.length === 1
+                  ? 'foi reservada ou paga'
+                  : 'foram reservadas ou pagas'
+              } por outro participante. Ative a substituição automática para aprovar com novos números livres.`,
+              'EXPIRED_ORDER_TICKETS_CONFLICT',
+            );
+          }
+
+          const replacedTickets: ReplacedTicketPair[] = [];
+          const replacementNumbers: number[] = [];
+
+          if (conflictNumbers.length > 0) {
+            const keptSet = new Set(keptNumbers);
+            const available: number[] = [];
+            for (let n = 1; n <= current.raffle.totalTickets; n++) {
+              if (!occupiedSet.has(n) && !keptSet.has(n)) {
+                available.push(n);
+              }
+            }
+
+            if (available.length < conflictNumbers.length) {
+              throw new ConflictError(
+                `Restam apenas ${available.length} cota(s) disponível(is) nesta rifa para substituir as ${conflictNumbers.length} cota(s) ocupadas.`,
+                'INSUFFICIENT_AVAILABLE_TICKETS',
+              );
+            }
+
+            for (let i = 0; i < conflictNumbers.length; i++) {
+              const randIdx = randomInt(i, available.length);
+              const tmp = available[i];
+              available[i] = available[randIdx];
+              available[randIdx] = tmp;
+              replacementNumbers.push(available[i]);
+            }
+            replacementNumbers.sort((a, b) => a - b);
+
+            for (let i = 0; i < conflictNumbers.length; i++) {
+              replacedTickets.push({
+                original: conflictNumbers[i],
+                replacement: replacementNumbers[i],
+              });
+            }
+          }
+
+          const finalNumbers = [...keptNumbers, ...replacementNumbers].sort(
+            (a, b) => a - b,
+          );
+
+          const prevStatusLabel =
+            current.status === PrismaOrderStatus.EXPIRED
+              ? 'expirado'
+              : 'cancelado';
+          const autoAuditParts = [`Reativado de pedido ${prevStatusLabel}`];
+          if (replacedTickets.length > 0) {
+            const formattedPairs = replacedTickets
+              .map((pair) => {
+                const [origFmt, replFmt] = OrderMapper.formatTicketNumbers(
+                  [pair.original, pair.replacement],
+                  current.raffle.totalTickets,
+                );
+                return `#${origFmt}→#${replFmt}`;
+              })
+              .join(', ');
+            autoAuditParts.push(`cotas substituídas: ${formattedPairs}`);
+          }
+          const auditSuffix = `[${autoAuditParts.join('; ')}]`;
+          const finalNotes = params.notes?.trim()
+            ? `${params.notes.trim()} ${auditSuffix}`
+            : auditSuffix;
+
+          domainOrder.reactivateAndApprove(
+            params.adminId,
+            finalNumbers,
+            finalNotes,
+          );
+
+          await tx.raffleTicket.createMany({
+            data: finalNumbers.map((number) => ({
+              raffleId: current.raffleId,
+              orderId: current.id,
+              number,
+              status: PrismaTicketStatus.PAID,
+            })),
+          });
+
+          const updated = await tx.order.update({
+            where: { id: current.id },
+            data: {
+              ticketNumbers: finalNumbers,
+              quantity: finalNumbers.length,
+              status: PrismaOrderStatus.PAID,
+              paidAt: domainOrder.paidAt,
+              approvedById: domainOrder.approvedById,
+              adminNotes: domainOrder.adminNotes,
+            },
+            include: ORDER_INCLUDE,
+          });
+
+          return {
+            order: OrderMapper.toDetails(updated),
+            wasReactivated: true,
+            replacedTickets,
+          };
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+          timeout: 15000,
+        },
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictError(
+          'Uma ou mais cotas acabaram de ser reservadas por outro participante. Tente novamente.',
+          'TICKET_CONCURRENCY_CONFLICT',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async markPaymentNotified(order: Order): Promise<OrderWithDetails> {
+    const updated = await this.prisma.order.update({
+      where: { id: order.id.toString() },
+      data: {
+        paymentNotifiedAt: order.paymentNotifiedAt,
+      },
+      include: ORDER_INCLUDE,
+    });
+    return OrderMapper.toDetails(updated);
+  }
+
   async releaseOrder(order: Order): Promise<OrderWithDetails> {
     const updated = await this.prisma.$transaction(async (tx) => {
       const orderId = order.id.toString();
@@ -307,6 +564,7 @@ export class PrismaOrderRepository implements IOrderRepository {
       const overdue = await tx.order.findMany({
         where: {
           status: PrismaOrderStatus.PENDING,
+          paymentNotifiedAt: null,
           expiresAt: { lt: now },
         },
         select: { id: true },

@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { DomainError } from '../../../../shared/domain/domain-error';
 import { GetPixSettingsUseCase } from '../../../settings/application/use-cases/get-pix-settings.use-case';
 import { OrderStatus } from '../../domain/enums/order-status.enum';
 import { OrderResponseDto } from '../../application/dtos/order-response.dto';
@@ -284,11 +285,24 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   }
 
   private buildOrderActionKeyboard(order: OrderResponseDto) {
-    const rows: Array<Array<{ text: string; callback_data?: string; url?: string }>> = [
-      [
-        { text: '✅ Aprovar PIX', callback_data: `approve:${order.id}` },
-        { text: '❌ Recusar', callback_data: `reject:${order.id}` },
-      ],
+    const isReactivable =
+      order.status === OrderStatus.EXPIRED ||
+      order.status === OrderStatus.CANCELLED;
+
+    const rows: Array<
+      Array<{ text: string; callback_data?: string; url?: string }>
+    > = [
+      isReactivable
+        ? [
+            {
+              text: '🔄 Reativar e Aprovar PIX',
+              callback_data: `approve:${order.id}`,
+            },
+          ]
+        : [
+            { text: '✅ Aprovar PIX', callback_data: `approve:${order.id}` },
+            { text: '❌ Recusar', callback_data: `reject:${order.id}` },
+          ],
     ];
     const whatsappUrl = buildBuyerWhatsAppUrl(order, 'PENDING');
     if (whatsappUrl) {
@@ -315,6 +329,13 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     footer: string,
     extraNote?: string,
   ): string {
+    const statusOrExpirationLine =
+      order.status === OrderStatus.EXPIRED
+        ? `⚠️ <b>Status:</b> Expirado (venceu em ${escapeHtml(formatDateTimeBR(order.expiresAt))})`
+        : order.paymentNotifiedAt
+          ? `🛡️ <b>Expiração pausada:</b> PIX informado em ${escapeHtml(formatDateTimeBR(order.paymentNotifiedAt))}`
+          : `⏳ <b>Expira em:</b> ${escapeHtml(formatDateTimeBR(order.expiresAt))}`;
+
     const lines = [
       header,
       '',
@@ -324,7 +345,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       `📱 <b>WhatsApp:</b> <code>${escapeHtml(order.buyer.phone)}</code>`,
       `🔢 <b>Cotas (${order.quantity}):</b> ${escapeHtml(formatTicketsPreview(order.ticketNumbersFormatted))}`,
       `💰 <b>Valor PIX:</b> <b>${escapeHtml(formatBRL(order.totalAmountReais))}</b>`,
-      `⏳ <b>Expira em:</b> ${escapeHtml(formatDateTimeBR(order.expiresAt))}`,
+      statusOrExpirationLine,
     ];
 
     if (extraNote?.trim()) {
@@ -378,10 +399,15 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       const { botToken, adminChatIds } = await this.getConfig();
       if (!botToken || adminChatIds.length === 0) return false;
 
+      const isExpired = order.status === OrderStatus.EXPIRED;
       const text = this.buildOrderSummaryHtml(
         order,
-        '💸 <b>PAGAMENTO PIX INFORMADO!</b>',
-        'Confira no extrato do seu banco e clique abaixo para dar baixa:',
+        isExpired
+          ? '⚠️ <b>PIX INFORMADO EM PEDIDO EXPIRADO!</b>'
+          : '💸 <b>PAGAMENTO PIX INFORMADO!</b>',
+        isExpired
+          ? 'O participante informou que pagou após a expiração. Confira o extrato e clique abaixo para reativar e aprovar as cotas:'
+          : 'Reserva protegida contra expiração automática. Confira no extrato do seu banco e clique abaixo para dar baixa:',
         buyerNote,
       );
       const replyMarkup = this.buildOrderActionKeyboard(order);
@@ -436,17 +462,28 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
 
       const badge =
         action === 'APPROVED'
-          ? '✅ <b>PIX APROVADO PELO PAINEL WEB</b>'
+          ? order.wasReactivated
+            ? '✅ <b>PIX APROVADO (PEDIDO REATIVADO) PELO PAINEL WEB</b>'
+            : '✅ <b>PIX APROVADO PELO PAINEL WEB</b>'
           : '❌ <b>PEDIDO RECUSADO PELO PAINEL WEB</b>';
 
-      const text = [
+      const lines = [
         badge,
         '',
         `📋 <b>Pedido:</b> <code>${escapeHtml(order.code)}</code>`,
         `👤 <b>Participante:</b> ${escapeHtml(order.buyer.name)}`,
         `💰 <b>Valor:</b> ${escapeHtml(formatBRL(order.totalAmountReais))}`,
         `🔢 <b>Cotas (${order.quantity}):</b> ${escapeHtml(formatTicketsPreview(order.ticketNumbersFormatted))}`,
-      ].join('\n');
+      ];
+
+      if (order.replacedTickets && order.replacedTickets.length > 0) {
+        const replacedSummary = order.replacedTickets
+          .map((p) => `#${p.originalFormatted}→#${p.replacementFormatted}`)
+          .join(', ');
+        lines.push(`🔄 <b>Cotas substituídas:</b> ${escapeHtml(replacedSummary)}`);
+      }
+
+      const text = lines.join('\n');
 
       const replyMarkup =
         action === 'APPROVED'
@@ -521,7 +558,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
           `🤖 <b>Bot:</b> ${escapeHtml(botUsername)}`,
           'A partir de agora você receberá alertas de novas reservas e pagamentos PIX aqui, com botões para aprovar ou recusar em 1 clique.',
           '',
-          'Comandos disponíveis: /pendentes e /id',
+          'Comandos disponíveis: /pendentes, /expirados e /id',
         ].join('\n'),
       });
       if (res.ok) {
@@ -687,6 +724,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
           '',
           '📌 <b>Comandos disponíveis:</b>',
           '• /pendentes — listar reservas aguardando aprovação PIX',
+          '• /expirados — listar pedidos expirados para reativar se o PIX caiu',
           '• /id — exibir o Chat ID desta conversa',
         ].join('\n'),
       });
@@ -724,8 +762,63 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       for (const order of slice) {
         const text = this.buildOrderSummaryHtml(
           order,
-          '⏳ <b>PEDIDO PENDENTE</b>',
+          order.paymentNotifiedAt
+            ? '💸 <b>PEDIDO PENDENTE (PIX INFORMADO)</b>'
+            : '⏳ <b>PEDIDO PENDENTE</b>',
           'Escolha uma ação abaixo:',
+        );
+        await this.callApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text,
+          parse_mode: 'HTML',
+          reply_markup: this.buildOrderActionKeyboard(order),
+        });
+      }
+      return;
+    }
+
+    if (command === '/expirados') {
+      if (!isAdmin) {
+        await this.callApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: '⛔ Sem permissão para consultar pedidos.',
+        });
+        return;
+      }
+
+      const expiredOrders = await this.listAdminOrdersUseCase.execute({
+        status: OrderStatus.EXPIRED,
+      });
+
+      if (expiredOrders.length === 0) {
+        await this.callApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: '✅ Nenhum pedido expirado encontrado.',
+        });
+        return;
+      }
+
+      // Prioritize expired orders where the buyer explicitly notified payment
+      const sorted = [...expiredOrders].sort((a, b) => {
+        if (a.paymentNotifiedAt && !b.paymentNotifiedAt) return -1;
+        if (!a.paymentNotifiedAt && b.paymentNotifiedAt) return 1;
+        return 0;
+      });
+      const slice = sorted.slice(0, 10);
+
+      await this.callApi(token, 'sendMessage', {
+        chat_id: chatId,
+        parse_mode: 'HTML',
+        text: `⚠️ <b>${expiredOrders.length} pedido(s) expirado(s)</b>${expiredOrders.length > 10 ? ' (mostrando os 10 principais)' : ''}:`,
+      });
+
+      for (const order of slice) {
+        const text = this.buildOrderSummaryHtml(
+          order,
+          order.paymentNotifiedAt
+            ? '⚠️ <b>EXPIRADO (CLIENTE INFORMOU PIX)</b>'
+            : '⌛ <b>PEDIDO EXPIRADO</b>',
+          'Se o PIX caiu na conta, clique abaixo para reativar e aprovar:',
         );
         await this.callApi(token, 'sendMessage', {
           chat_id: chatId,
@@ -759,7 +852,12 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
 
     const data = query.data || '';
     const [action, orderId] = data.split(':');
-    if (!orderId || (action !== 'approve' && action !== 'reject')) {
+    if (
+      !orderId ||
+      (action !== 'approve' &&
+        action !== 'approve_replace' &&
+        action !== 'reject')
+    ) {
       await this.callApi(token, 'answerCallbackQuery', {
         callback_query_id: query.id,
         text: 'Ação inválida.',
@@ -774,19 +872,39 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
 
     let statusLine = '';
     let toastText = '';
+    let showAlert = false;
     let nextReplyMarkup: { inline_keyboard: unknown[] } = {
       inline_keyboard: [],
     };
 
     try {
-      if (action === 'approve') {
+      if (action === 'approve' || action === 'approve_replace') {
+        const replaceUnavailableTickets = action === 'approve_replace';
         const updated = await this.approveOrderUseCase.execute(
           orderId,
           adminId,
           `Aprovado via Telegram (${actorLabel})`,
+          { replaceUnavailableTickets },
         );
-        toastText = `✅ PIX do pedido ${updated.code} aprovado!`;
-        statusLine = `\n\n✅ <b>PIX APROVADO</b> por ${escapeHtml(actorLabel)} em ${escapeHtml(formatDateTimeBR(new Date()))}`;
+
+        const replacedNote =
+          updated.replacedTickets && updated.replacedTickets.length > 0
+            ? `\n🔄 <b>Cotas substituídas:</b> ${escapeHtml(
+                updated.replacedTickets
+                  .map(
+                    (p) => `#${p.originalFormatted}→#${p.replacementFormatted}`,
+                  )
+                  .join(', '),
+              )}\n🎟️ <b>Cotas finais:</b> ${escapeHtml(formatTicketsPreview(updated.ticketNumbersFormatted))}`
+            : '';
+
+        toastText = updated.wasReactivated
+          ? `✅ Pedido ${updated.code} reativado e aprovado!`
+          : `✅ PIX do pedido ${updated.code} aprovado!`;
+        const label = updated.wasReactivated
+          ? 'PIX APROVADO (PEDIDO REATIVADO)'
+          : 'PIX APROVADO';
+        statusLine = `\n\n✅ <b>${label}</b> por ${escapeHtml(actorLabel)} em ${escapeHtml(formatDateTimeBR(new Date()))}${replacedNote}`;
         nextReplyMarkup = this.buildApprovedWhatsAppKeyboard(updated);
       } else {
         const updated = await this.rejectOrderUseCase.execute(
@@ -799,15 +917,36 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Não foi possível processar o pedido.';
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível processar o pedido.';
       toastText = msg;
-      statusLine = `\n\nℹ️ <i>${escapeHtml(msg)}</i>`;
+
+      if (
+        err instanceof DomainError &&
+        err.code === 'EXPIRED_ORDER_TICKETS_CONFLICT'
+      ) {
+        showAlert = true;
+        statusLine = `\n\n⚠️ <i>${escapeHtml(msg)}</i>`;
+        nextReplyMarkup = {
+          inline_keyboard: [
+            [
+              {
+                text: '🔄 Aprovar substituindo cotas ocupadas',
+                callback_data: `approve_replace:${orderId}`,
+              },
+            ],
+          ],
+        };
+      } else {
+        statusLine = `\n\nℹ️ <i>${escapeHtml(msg)}</i>`;
+      }
     }
 
     await this.callApi(token, 'answerCallbackQuery', {
       callback_query_id: query.id,
       text: toastText.slice(0, 190),
-      show_alert: false,
+      show_alert: showAlert,
     });
 
     if (query.message) {

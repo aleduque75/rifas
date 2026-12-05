@@ -58,7 +58,10 @@ export class AdminOrdersController {
   }
 
   @Post('orders/:id/approve')
-  @ApiOperation({ summary: 'Aprovar pagamento PIX manualmente e confirmar cotas' })
+  @ApiOperation({
+    summary:
+      'Aprovar pagamento PIX manualmente e confirmar cotas (também reativa pedidos expirados ou cancelados)',
+  })
   async approve(
     @Param('id') id: string,
     @CurrentUser() admin: AuthenticatedUser,
@@ -68,6 +71,7 @@ export class AdminOrdersController {
       id,
       admin.id,
       dto.notes,
+      { replaceUnavailableTickets: dto.replaceUnavailableTickets },
     );
     void this.telegramBotService.notifyOrderStatusChanged(updated, 'APPROVED');
     return updated;

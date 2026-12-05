@@ -103,8 +103,9 @@ model Order {
   pixPayload       String      @map("pix_payload") @db.Text
   pixKeyUsed       String      @map("pix_key_used")
   pixTxId          String      @map("pix_tx_id")
-  expiresAt        DateTime    @map("expires_at")
-  paidAt           DateTime?   @map("paid_at")
+  expiresAt         DateTime    @map("expires_at")
+  paymentNotifiedAt DateTime?   @map("payment_notified_at")
+  paidAt            DateTime?   @map("paid_at")
   approvedById     String?     @map("approved_by_id")
   adminNotes       String?     @map("admin_notes")
   createdAt        DateTime    @default(now()) @map("created_at")

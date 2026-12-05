@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsInt,
@@ -81,4 +82,13 @@ export class AdminOrderActionDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Ao reativar um pedido expirado/cancelado, substitui automaticamente por números aleatórios livres apenas as cotas originais que já foram reservadas por outra pessoa.',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  replaceUnavailableTickets?: boolean;
 }

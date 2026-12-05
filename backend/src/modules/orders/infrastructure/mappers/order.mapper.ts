@@ -18,6 +18,7 @@ type PrismaOrderWithRelations = PrismaOrder & {
     slug: string;
     totalTickets: number;
     imageUrl: string | null;
+    status?: string;
   };
   user: {
     id: string;
@@ -41,6 +42,7 @@ export class OrderMapper {
         pixKeyUsed: raw.pixKeyUsed,
         pixTxId: raw.pixTxId,
         expiresAt: raw.expiresAt,
+        paymentNotifiedAt: raw.paymentNotifiedAt,
         paidAt: raw.paidAt,
         approvedById: raw.approvedById,
         adminNotes: raw.adminNotes,
@@ -90,6 +92,9 @@ export class OrderMapper {
       pixKeyUsed: order.pixKeyUsed,
       pixTxId: order.pixTxId,
       expiresAt: order.expiresAt.toISOString(),
+      paymentNotifiedAt: order.paymentNotifiedAt
+        ? order.paymentNotifiedAt.toISOString()
+        : null,
       paidAt: order.paidAt ? order.paidAt.toISOString() : null,
       adminNotes: order.adminNotes,
       createdAt: order.createdAt.toISOString(),

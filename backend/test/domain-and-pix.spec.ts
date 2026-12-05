@@ -112,6 +112,62 @@ describe('Domain Value Objects, Entities & PIX BR Code', () => {
     expect(() => order.cancel('admin-1')).toThrow();
   });
 
+  it('pauses auto-expiration when buyer notifies PIX payment', () => {
+    const pastExpiration = new Date(Date.now() - 60_000);
+    const order = Order.create({
+      raffleId: 'raffle-1',
+      userId: 'user-1',
+      ticketNumbers: [4, 8],
+      totalAmount: Money.fromReais(20),
+      pixPayload: '000201...',
+      pixKeyUsed: '11999999999',
+      pixTxId: 'RF5678',
+      expiresAt: pastExpiration,
+    });
+
+    expect(order.isExpired()).toBe(true);
+
+    order.markPaymentNotified();
+    expect(order.paymentNotifiedAt).not.toBeNull();
+    expect(order.isExpired()).toBe(false);
+
+    order.markExpired();
+    expect(order.status).toBe(OrderStatus.PENDING);
+  });
+
+  it('allows reactivating and approving an expired or cancelled order with original or replaced tickets', () => {
+    const order = Order.create({
+      raffleId: 'raffle-1',
+      userId: 'user-1',
+      ticketNumbers: [10, 20, 30],
+      totalAmount: Money.fromReais(30),
+      status: OrderStatus.EXPIRED,
+      pixPayload: '000201...',
+      pixKeyUsed: '11999999999',
+      pixTxId: 'RF9999',
+      expiresAt: new Date(Date.now() - 120_000),
+    });
+
+    // Rejects mismatched ticket count
+    expect(() => order.reactivateAndApprove('admin-1', [10, 20])).toThrow();
+
+    // Reactivates with replacement for ticket 20 -> 45
+    order.reactivateAndApprove(
+      'admin-1',
+      [30, 45, 10],
+      'Conferido no extrato [Reativado de pedido expirado; cotas substituídas: #020→#045]',
+    );
+
+    expect(order.status).toBe(OrderStatus.PAID);
+    expect(order.ticketNumbers).toEqual([10, 30, 45]);
+    expect(order.paidAt).not.toBeNull();
+    expect(order.approvedById).toBe('admin-1');
+
+    // Cannot approve or reactivate again once PAID
+    expect(() => order.reactivateAndApprove('admin-1', [10, 30, 45])).toThrow();
+    expect(() => order.approve('admin-1')).toThrow();
+  });
+
   it('generates a valid BACEN EMVCo Static PIX BR Code with CRC16-CCITT', async () => {
     const adapter = new StaticPixBrCodeAdapter();
     const result = await adapter.generate({

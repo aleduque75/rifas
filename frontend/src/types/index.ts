@@ -175,9 +175,15 @@ export interface Order {
   pixKeyUsed: string;
   pixTxId: string;
   expiresAt: string;
+  paymentNotifiedAt: string | null;
   paidAt: string | null;
   adminNotes: string | null;
   createdAt: string;
+  wasReactivated?: boolean;
+  replacedTickets?: Array<{
+    originalFormatted: string;
+    replacementFormatted: string;
+  }>;
   raffle: {
     id: string;
     title: string;

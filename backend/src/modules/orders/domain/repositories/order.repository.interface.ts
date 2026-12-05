@@ -13,6 +13,7 @@ export interface OrderWithDetails {
     slug: string;
     totalTickets: number;
     imageUrl: string | null;
+    status?: string;
   };
   user: {
     id: string;
@@ -20,6 +21,24 @@ export interface OrderWithDetails {
     email: string;
     phone: string;
   };
+}
+
+export interface ReactivateApproveOrderParams {
+  orderId: string;
+  adminId: string;
+  notes?: string;
+  replaceUnavailableTickets: boolean;
+}
+
+export interface ReplacedTicketPair {
+  original: number;
+  replacement: number;
+}
+
+export interface ReactivateApproveOrderResult {
+  order: OrderWithDetails;
+  wasReactivated: boolean;
+  replacedTickets: ReplacedTicketPair[];
 }
 
 export interface CreateTransactionalOrderParams {
@@ -64,6 +83,10 @@ export interface IOrderRepository {
     search?: string;
   }): Promise<OrderWithDetails[]>;
   approveOrder(order: Order): Promise<OrderWithDetails>;
+  reactivateAndApproveOrder(
+    params: ReactivateApproveOrderParams,
+  ): Promise<ReactivateApproveOrderResult>;
+  markPaymentNotified(order: Order): Promise<OrderWithDetails>;
   releaseOrder(order: Order): Promise<OrderWithDetails>;
   expireOverduePendingOrders(): Promise<number>;
   getAdminDashboardMetrics(): Promise<AdminDashboardMetrics>;

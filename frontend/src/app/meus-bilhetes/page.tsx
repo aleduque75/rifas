@@ -202,6 +202,11 @@ export default function MyTicketsPage() {
                         >
                           {statusMeta.label}
                         </span>
+                        {order.status === 'PENDING' && order.paymentNotifiedAt && (
+                          <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700">
+                            PIX informado • em conferência
+                          </span>
+                        )}
                       </div>
                       <h3 className="mt-1 text-lg font-bold text-slate-900">
                         {order.raffle.title}
