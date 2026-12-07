@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   MessageCircle,
+  Pencil,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -12,8 +13,17 @@ import {
 } from 'lucide-react';
 import { Order, OrderStatus } from '@/types';
 import { ApiError, apiRequest } from '@/lib/api';
-import { formatBRL, formatDateBR, ORDER_STATUS_META } from '@/lib/format';
+import {
+  formatBRL,
+  formatDateBR,
+  formatPhoneBR,
+  ORDER_STATUS_META,
+} from '@/lib/format';
 import { ModalDialog } from '@/components/ui/ModalDialog';
+import {
+  EditableBuyer,
+  EditBuyerModal,
+} from '@/components/admin/EditBuyerModal';
 
 function buildBuyerWhatsAppUrl(
   order: Order,
@@ -65,6 +75,7 @@ export default function AdminOrdersPage() {
     text: string;
     whatsappUrl?: string | null;
   } | null>(null);
+  const [editingBuyer, setEditingBuyer] = useState<EditableBuyer | null>(null);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -295,10 +306,23 @@ export default function AdminOrdersPage() {
                     <p className="text-sm font-bold text-slate-800">
                       {order.raffle.title}
                     </p>
-                    <p className="text-xs text-slate-600">
-                      Comprador: <strong>{order.buyer.name}</strong> •{' '}
-                      {order.buyer.email} • WhatsApp: {order.buyer.phone}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                      <span>
+                        Comprador: <strong>{order.buyer.name}</strong> •{' '}
+                        {order.buyer.email} • WhatsApp:{' '}
+                        <span className="font-mono font-semibold text-slate-800">
+                          {formatPhoneBR(order.buyer.phone)}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingBuyer(order.buyer)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+                      >
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
+                        Editar comprador
+                      </button>
+                    </div>
                     <p className="text-xs text-slate-500">
                       TxID PIX: <code>{order.pixTxId}</code>
                       {order.adminNotes && (
@@ -539,6 +563,17 @@ export default function AdminOrdersPage() {
           </div>
         )}
       </ModalDialog>
+
+      <EditBuyerModal
+        buyer={editingBuyer}
+        onClose={() => setEditingBuyer(null)}
+        onSaved={async (updated) => {
+          setFeedback({
+            text: `Dados do comprador ${updated.name} atualizados com sucesso! WhatsApp: ${updated.phoneFormatted}.`,
+          });
+          await loadOrders();
+        }}
+      />
     </div>
   );
 }

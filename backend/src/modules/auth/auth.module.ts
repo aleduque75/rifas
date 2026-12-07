@@ -8,11 +8,13 @@ import { TOKEN_PROVIDER } from './application/ports/token-provider.port';
 import { RegisterUserUseCase } from './application/use-cases/register-user.use-case';
 import { LoginUseCase } from './application/use-cases/login.use-case';
 import { GetProfileUseCase } from './application/use-cases/get-profile.use-case';
+import { UpdateBuyerUseCase } from './application/use-cases/update-buyer.use-case';
 import { PrismaUserRepository } from './infrastructure/repositories/prisma-user.repository';
 import { BcryptHasherAdapter } from './infrastructure/adapters/bcrypt-hasher.adapter';
 import { JwtTokenProviderAdapter } from './infrastructure/adapters/jwt-token-provider.adapter';
 import { JwtStrategy } from './infrastructure/strategies/jwt.strategy';
 import { AuthController } from './presentation/controllers/auth.controller';
+import { AdminBuyersController } from './presentation/controllers/admin-buyers.controller';
 
 @Module({
   imports: [
@@ -34,7 +36,7 @@ import { AuthController } from './presentation/controllers/auth.controller';
       },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AdminBuyersController],
   providers: [
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
     { provide: PASSWORD_HASHER, useClass: BcryptHasherAdapter },
@@ -43,6 +45,7 @@ import { AuthController } from './presentation/controllers/auth.controller';
     RegisterUserUseCase,
     LoginUseCase,
     GetProfileUseCase,
+    UpdateBuyerUseCase,
   ],
   exports: [
     USER_REPOSITORY,

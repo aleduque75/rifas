@@ -86,4 +86,35 @@ export class User extends Entity<UserProps> {
   public isAdmin(): boolean {
     return this.props.role === UserRole.ADMIN;
   }
+
+  public hasSyntheticWhatsAppEmail(): boolean {
+    return /^wa\.\d+@cliente\.rifas\.local$/i.test(this.props.email.value);
+  }
+
+  public updateBuyerProfile(params: {
+    name?: string;
+    phone?: Phone;
+    email?: Email;
+  }): void {
+    if (params.name !== undefined) {
+      const trimmedName = params.name.trim();
+      if (trimmedName.length < 2) {
+        throw new ValidationError(
+          'O nome deve ter pelo menos 2 caracteres.',
+          'INVALID_USER_NAME',
+        );
+      }
+      this.props.name = trimmedName;
+    }
+
+    if (params.phone !== undefined) {
+      this.props.phone = params.phone;
+    }
+
+    if (params.email !== undefined) {
+      this.props.email = params.email;
+    }
+
+    this.props.updatedAt = new Date();
+  }
 }

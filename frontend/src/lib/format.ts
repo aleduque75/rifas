@@ -22,6 +22,27 @@ export function formatDateBR(iso: string | null): string {
   }).format(new Date(iso));
 }
 
+export function formatPhoneBR(raw: string): string {
+  const d = raw.replace(/\D/g, '');
+  if (d.length === 11) {
+    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  }
+  if (d.length === 10) {
+    return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  }
+  if (d.length === 13 && d.startsWith('55')) {
+    return `+55 (${d.slice(2, 4)}) ${d.slice(4, 9)}-${d.slice(9)}`;
+  }
+  if (d.length === 12 && d.startsWith('55')) {
+    return `+55 (${d.slice(2, 4)}) ${d.slice(4, 8)}-${d.slice(8)}`;
+  }
+  return raw;
+}
+
+export function isSyntheticBuyerEmail(email: string): boolean {
+  return /^wa\.\d+@cliente\.rifas\.local$/i.test(email.trim());
+}
+
 export const ORDER_STATUS_META: Record<
   OrderStatus,
   { label: string; badgeClass: string }

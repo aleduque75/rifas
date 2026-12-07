@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../infrastructure/database/prisma.service';
+import { ConflictError } from '../../../../shared/domain/domain-error';
 import { IUserRepository } from '../../domain/repositories/user.repository.interface';
 import { User } from '../../domain/entities/user.entity';
 import { UserMapper } from '../mappers/user.mapper';
@@ -49,17 +51,30 @@ export class PrismaUserRepository implements IUserRepository {
 
   async save(user: User): Promise<User> {
     const data = UserMapper.toPersistence(user);
-    const saved = await this.prisma.user.upsert({
-      where: { id: data.id },
-      update: {
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-        passwordHash: data.passwordHash,
-        role: data.role,
-      },
-      create: data,
-    });
-    return UserMapper.toDomain(saved);
+    try {
+      const saved = await this.prisma.user.upsert({
+        where: { id: data.id },
+        update: {
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          passwordHash: data.passwordHash,
+          role: data.role,
+        },
+        create: data,
+      });
+      return UserMapper.toDomain(saved);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictError(
+          'Este e-mail já está em uso por outro comprador.',
+          'EMAIL_ALREADY_IN_USE',
+        );
+      }
+      throw error;
+    }
   }
 }

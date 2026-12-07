@@ -9,6 +9,7 @@ import {
   DollarSign,
   Download,
   MessageCircle,
+  Pencil,
   Printer,
   RefreshCw,
   RotateCcw,
@@ -28,10 +29,15 @@ import { apiRequest } from '@/lib/api';
 import {
   formatBRL,
   formatDateBR,
+  formatPhoneBR,
   ORDER_STATUS_META,
   RAFFLE_STATUS_META,
 } from '@/lib/format';
 import { ModalDialog } from '@/components/ui/ModalDialog';
+import {
+  EditableBuyer,
+  EditBuyerModal,
+} from '@/components/admin/EditBuyerModal';
 
 type ReportTab = 'BUYERS' | 'TICKETS' | 'ORDERS';
 type StatusFilter = 'ALL' | 'PAID' | 'PENDING';
@@ -110,6 +116,7 @@ export default function AdminRaffleReportPage({
   const [resetOpen, setResetOpen] = useState(false);
   const [resetActivate, setResetActivate] = useState(true);
   const [resetting, setResetting] = useState(false);
+  const [editingBuyer, setEditingBuyer] = useState<EditableBuyer | null>(null);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -634,7 +641,7 @@ export default function AdminRaffleReportPage({
                           data-label="WhatsApp"
                           className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700"
                         >
-                          {buyer.phone}
+                          {formatPhoneBR(buyer.phone)}
                         </td>
                         <td
                           data-label="Cotas"
@@ -690,17 +697,34 @@ export default function AdminRaffleReportPage({
                           data-label="Ação"
                           className="whitespace-nowrap px-4 py-3 print:hidden"
                         >
-                          {waUrl && (
-                            <a
-                              href={waUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-green-700"
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingBuyer({
+                                  id: buyer.userId,
+                                  name: buyer.name,
+                                  phone: buyer.phone,
+                                  email: buyer.email,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
                             >
-                              <MessageCircle className="h-3.5 w-3.5" />
-                              WhatsApp
-                            </a>
-                          )}
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              Editar
+                            </button>
+                            {waUrl && (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-green-700"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                                WhatsApp
+                              </a>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -782,7 +806,7 @@ export default function AdminRaffleReportPage({
                         data-label="WhatsApp"
                         className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-slate-600"
                       >
-                        {t.buyer.phone}
+                        {formatPhoneBR(t.buyer.phone)}
                       </td>
                       <td
                         data-label="Pedido"
@@ -872,8 +896,18 @@ export default function AdminRaffleReportPage({
                           <div className="font-semibold text-slate-800">
                             {o.buyer.name}
                           </div>
-                          <div className="font-mono text-xs text-slate-500">
-                            {o.buyer.phone}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs text-slate-500">
+                              {formatPhoneBR(o.buyer.phone)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setEditingBuyer(o.buyer)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 print:hidden"
+                            >
+                              <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+                              Editar
+                            </button>
                           </div>
                         </td>
                         <td data-label="Cotas" className="px-4 py-3">
@@ -1011,6 +1045,17 @@ export default function AdminRaffleReportPage({
           </div>
         </form>
       </ModalDialog>
+
+      <EditBuyerModal
+        buyer={editingBuyer}
+        onClose={() => setEditingBuyer(null)}
+        onSaved={async (updated) => {
+          setFeedback(
+            `Dados do comprador ${updated.name} atualizados com sucesso! WhatsApp: ${updated.phoneFormatted}.`,
+          );
+          await loadReport();
+        }}
+      />
     </div>
   );
 }
